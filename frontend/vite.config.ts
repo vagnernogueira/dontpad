@@ -51,6 +51,8 @@ export default defineConfig(({ command }) => ({
     resolve: {
         alias: {
             '@': path.resolve(__dirname, './src'),
+            // The prebuilt html2pdf.js entry embeds jsPDF 4.0.0 instead of the locked dependency.
+            'html2pdf.js': path.resolve(__dirname, 'node_modules/html2pdf.js/src/index.js'),
             ...(command === 'build'
                 ? {
                     '@vue/devtools-api': path.resolve(__dirname, './src/shims/vue-devtools-api.ts'),
