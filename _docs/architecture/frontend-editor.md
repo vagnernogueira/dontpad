@@ -318,6 +318,8 @@ Regras:
 3. Markdown é renderizado em HTML;
 4. Browser gera e baixa o PDF.
 
+O alias de `html2pdf.js` em `vite.config.ts` carrega a entrada de código-fonte para usar o jsPDF do lockfile. A distribuição pré-compilada de html2pdf.js 0.14.0 inclui uma cópia de jsPDF 4.0.0. Após o build, `scripts/check-pdf-bundle.mjs` confere a versão nos arquivos JavaScript gerados e falha se faltar a identificação ou houver divergência.
+
 ## shadcn-vue (`src/components/ui/`)
 
 Components copiados via CLI (`npx shadcn-vue@latest add`) para `src/components/ui/`. Não são dependência versionada — pertencem ao projeto e podem ser editados. A verificação operacional atual (`npm run shadcn:info` em `frontend/`) identifica o frontend como `vite`, usa `src/styles/base.css`, `tailwind.config.js` e reporta `tailwindVersion: v4`.
