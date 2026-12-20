@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { app } from '../../server';
 import { __clearTestPersistence, __resetTestState, __setTestPersistence, __setTestStoragePaths, removeDocumentPassword, setDocumentPassword } from '../../sync';
@@ -47,6 +47,70 @@ describe('api integration', () => {
 
         expect(response.status).toBe(200);
         expect(response.body).toEqual({ status: 'ok' });
+    });
+
+    it.each([
+        ['/?raw', 'default'],
+        ['/equipe/reuni%C3%A3o%20%2B%201/?raw', 'equipe/reunião + 1'],
+        ['/equipe%2Freuni%C3%A3o%20%2B%201?raw', 'equipe/reunião + 1'],
+        ['/equipe//anotacoes?raw', 'equipe//anotacoes'],
+    ])('resolves the original document and escapes HTML at %s', async (url, name) => {
+        __setTestPersistence(createMockPersistence(new Map([[name, '<b>A & B</b>']])));
+
+        const response = await request(app).get(url).expect(200).expect('X-Robots-Tag', 'index, follow');
+
+        expect(response.text).toContain('<pre>&lt;b&gt;A &amp; B&lt;/b&gt;</pre>');
+    });
+
+    it('keeps API precedence and falls through to 404 without raw', async () => {
+        await request(app).get('/api/health?raw').expect(200, { status: 'ok' });
+        await request(app).get('/folder/doc').expect(404).expect('Content-Type', /text\/html/);
+        await request(app).get('/folder/%E0%A4?raw').expect(400);
+    });
+
+    it.each(['documentId=a&documentId=b', 'documentId=a&documentId[]=b', 'documentId[x]=a'])(
+        'rejects non-scalar document identifiers (%s)',
+        async query => {
+            await request(app).get(`/api/public-document-content?${query}`)
+                .expect(400, { error: 'document_id_required' });
+        }
+    );
+
+    it('rejects ambiguous credentials on both raw and JSON reads', async () => {
+        __setTestPersistence(createMockPersistence(new Map([['folder/doc', 'private-note']])));
+        setDocumentPassword('folder/doc', 'secret');
+        const query = 'password=secret&password[]=other';
+
+        const raw = await request(app).get(`/folder/doc?raw&${query}`).expect(403);
+        expect(raw.text).not.toContain('private-note');
+        await request(app).get(`/api/public-document-content?documentId=folder%2Fdoc&${query}`)
+            .expect(403, { error: 'invalid_password' });
+    });
+
+    it('distinguishes absent, malformed and oversized JSON while preserving CORS', async () => {
+        const path = '/api/document-access';
+        await request(app).post(path).expect(400, { error: 'document_id_required' });
+        await request(app).post(path).type('json').send('{')
+            .expect(400).expect('Access-Control-Allow-Origin', '*').expect('Content-Type', /text\/html/);
+        await request(app).post(path).send({ documentId: 'a'.repeat(102400) })
+            .expect(413).expect('Access-Control-Allow-Origin', '*');
+    });
+
+    it('keeps JSON and raw error formats when persistence rejects a read', async () => {
+        __setTestPersistence({
+            ...createMockPersistence(),
+            getYDoc: async () => { throw new Error('storage unavailable'); },
+        });
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            await request(app).get('/api/public-document-content?documentId=test')
+                .expect(500, { error: 'failed_to_load_document_content' });
+            const raw = await request(app).get('/test?raw').expect(500).expect('Content-Type', /text\/html/);
+            expect(raw.text).toContain('Nao foi possivel carregar o documento.');
+            expect(raw.text).not.toContain('storage unavailable');
+        } finally {
+            log.mockRestore();
+        }
     });
 
     it('renders raw document html with content already present in the response', async () => {

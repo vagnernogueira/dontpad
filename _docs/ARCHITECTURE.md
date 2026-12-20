@@ -73,7 +73,7 @@ Características principais:
 | CLI               | Node.js, TypeScript, commander.js                         |
 | Editor            | CodeMirror 6, @lezer/markdown                             |
 | Colaboração       | Yjs, y-websocket, y-codemirror.next                       |
-| Backend           | Node.js, Express, ws, TypeScript                          |
+| Backend           | Node.js 24, Express 5, ws, TypeScript                     |
 | Persistência      | y-leveldb, LevelDB, metadados JSON                        |
 | UI/UX             | Tailwind CSS v4 (modelo híbrido com `base.css` + `@config`), shadcn-vue, reka-ui, Lucide Vue Next, @fontsource-variable |
 | Export            | marked, html2pdf.js                                       |
@@ -164,7 +164,8 @@ _docs/
 - antes de responder à primeira solicitação de sincronização, o servidor carrega o estado persistido compartilhado pela sala. Durante a carga inicial, o servidor aceita até 128 mensagens e 1 MiB por conexão antes de fechar com código 1009. O CLI compara o texto sincronizado com a leitura HTTP antes de substituí-lo. Veja [compatibilidade do armazenamento](architecture/backend-runtime.md#compatibilidade-do-armazenamento).
 - o CLI reutiliza apenas contratos já existentes: leitura por `GET /api/document-content` ou `GET /api/public-document-content`, e escrita/criação pela mesma sincronização Yjs/WebSocket do editor;
 - templates de documentos são listados por endpoint público dedicado e só podem ser aplicados automaticamente em documento novo ou vazio;
-- acesso por URL parametrizada (`pdf/view/raw`) usa endpoint dedicado de conteúdo e respeita lock por documento;
+- o frontend usa a API pública para `pdf/view/raw`. A rota HTML direta `?raw` também respeita o lock, inclusive em caminhos aninhados;
+- o backend aceita JSON comprimido com Brotli desde a migração para Express 5, além de gzip e deflate. O limite de 100 KiB vale após descompressão. Veja [contratos HTTP](architecture/backend-runtime.md#contratos-http);
 - service worker do frontend cobre apenas shell estático, assets versionados, ícones e tipografia local; APIs HTTP, documentos dinâmicos, respostas `?raw` e sincronização WebSocket continuam dependentes de rede;
 - documentos lockados exigem senha para acesso e handshake WS.
 

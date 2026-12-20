@@ -41,9 +41,15 @@ Este módulo cobre execução backend, contratos HTTP/WS, persistência CRDT, lo
 
 ## Contratos HTTP
 
-Endpoints administrativos exigem header `x-docs-password` (senha mestra válida):
+O servidor usa Express 5. As rotas da API precedem o fallback HTML. `GET /api/health` e `GET /api/client-info` são públicos. O middleware CORS roda antes do parser de JSON e responde ao preflight com 204.
 
-- `GET /api/health`
+- `GET /{*documentId}` com `?raw` retorna HTML com texto escapado e `X-Robots-Tag: index, follow` em caso de sucesso. Sem credencial válida, um documento protegido retorna 403 em HTML. Sem `raw`, a requisição segue para o próximo handler (404 no backend). A raiz usa `default`. O curinga nomeado do Express 5 retorna segmentos decodificados, reunidos com `/` antes da normalização existente.
+- O parser de query continua em `extended` para preservar o tratamento de parâmetros repetidos e com colchetes. Cada rota lê a query uma vez. IDs não escalares resultam em 400 nas leituras por ID e senhas não escalares não autorizam o acesso.
+- `express.json()` pode deixar o corpo ausente. As rotas validam os campos antes de usá-los. JSON malformado retorna 400 e conteúdo acima de 100 KiB retorna 413, em HTML pelo handler padrão. O body-parser 2 também aceita Brotli (`Content-Encoding: br`), antes rejeitado com 415. O mesmo limite se aplica aos dados descomprimidos em Brotli, gzip e deflate. Codificação sem suporte retorna 415.
+- Os handlers assíncronos mantêm as respostas de erro específicas de cada rota. Rejeições não capturadas seguem para o middleware de erro do Express 5. O upgrade WebSocket continua no servidor HTTP, fora do roteador.
+
+Endpoints administrativos exigem `x-docs-password` quando há senha mestra configurada.
+
 - `GET /api/documents`
 - `GET /api/documents/backup` gera `dontpad-backup.zip` em memória com JSZip e DEFLATE. A exportação contém o texto dos documentos em arquivos Markdown. Para rollback, preserve separadamente o volume completo com o backend parado, incluindo o estado Yjs e os metadados dos locks.
 - `GET /api/document-content?documentId=...`
