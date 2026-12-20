@@ -11,7 +11,7 @@ e sem impacto direto nos pacotes `frontend/` e `backend/`.
 
 ## Pré-requisitos
 
-- Node.js 24+ para compilar ou executar os bundles via Node. O CI testa as linhas 24 e 26, e a release usa Node 26.15.1 para o build.
+- Node.js 24+ para executar os bundles via Node. Para compilar com tsup 9 use Node 24.11+ na linha 24 ou Node 26+. O CI testa as linhas 24 e 26, e a release usa Node 26.15.1 para o build.
 - npm 10+ (apenas para build a partir do código-fonte)
 
 ## Instalação

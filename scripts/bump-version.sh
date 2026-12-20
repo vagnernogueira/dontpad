@@ -29,7 +29,11 @@
 
 set -euo pipefail
 
-if [ $# -ne 2 ]; then
+# CLI em duas fases: preparar para PR e publicar só o SHA integrado.
+phase=all
+if [[ $# == 3 && $1 == cli && ( $3 == --prepare || $3 == --publish ) ]]; then
+    phase=$3
+elif [ $# -ne 2 ]; then
     echo "Erro: uso: $0 <app|cli> X.Y.Z" >&2
     exit 1
 fi
@@ -100,7 +104,22 @@ trap _cleanup EXIT
 # ---------------------------------------------------------------
 # Passo 2 — validar working tree limpa
 # ---------------------------------------------------------------
-if [ -n "$(git status --porcelain)" ]; then
+if [[ "$phase" != all ]]; then
+    # Evidências locais não rastreadas não entram no commit ou na tag.
+    git diff --quiet && git diff --cached --quiet || exit 1
+    if [[ "$phase" == --publish ]]; then
+        git fetch origin main
+        [[ "$(git rev-parse HEAD)" == "$(git rev-parse FETCH_HEAD)" ]]
+        node -e '
+            const lock = require("./cli/package-lock.json")
+            const versions = [lock.version, lock.packages[""].version, require("./cli/package.json").version]
+            if (!versions.every(v => v === process.argv[1])) process.exit(1)
+        ' "$NEW_VERSION"
+        git tag -a "$TAG" -m "chore(release): bump cli version to $NEW_VERSION"
+        git push origin "refs/tags/$TAG"
+        exit 0
+    fi
+elif [ -n "$(git status --porcelain)" ]; then
     echo "Erro: working tree suja — ha mudancas pendentes ou arquivos nao rastreados" >&2
     exit 1
 fi
@@ -125,6 +144,9 @@ COMMIT_MSG="chore(release): bump $MODE version to $NEW_VERSION"
 git add $(_changed_files)
 git commit -m "$COMMIT_MSG"
 
+if [[ "$phase" == --prepare ]]; then
+    exit 0
+fi
 STEP="committed"
 
 # ---------------------------------------------------------------
