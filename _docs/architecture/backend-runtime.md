@@ -4,6 +4,12 @@
 
 Este módulo cobre execução backend, contratos HTTP/WS, persistência CRDT, lock de documentos e responsabilidades de `server.ts` e `sync.ts`.
 
+## Reinício em desenvolvimento
+
+`make dev-backend` continua chamando `npm run dev` em `backend/`. O nodemon executa `ts-node src/server.ts` e observa TypeScript e JSON. O arquivo `backend/nodemon.json` exclui `db/**`, `document-locks.json` e `document-metadata.json` para que gravar dados não reinicie a API. A exclusão padrão de `node_modules` continua ativa. Se configurar outros caminhos de dados dentro do projeto, confira as exclusões.
+
+O nodemon 3.1.14 pede minimatch ^10.2.1. A exceção npm para esse caminho usa 11.0.19, pois a linha 10 não inclui as correções de seleção de arquivos. Remova a exceção quando o nodemon aceitar uma versão corrigida e valide as exclusões e o reinício por mudança em um arquivo TypeScript. O runtime usa `npm ci --omit=dev` e inicia o JavaScript compilado.
+
 ## Donos
 
 - Time de Desenvolvimento DontPad
