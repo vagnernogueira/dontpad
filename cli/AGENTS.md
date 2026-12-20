@@ -17,7 +17,7 @@ Se `origin/main` estiver à frente do `HEAD` local, **avise o usuário** e pergu
 remoto.
 
 **Por quê:** o workflow `.github/workflows/cli-release.yml` (GitHub Actions) gera commits
-automáticos neste repo — bump de versão em `package.json` e do badge de release no `README.md` —
+automáticos neste repo — atualização do badge de release no `README.md` —
 sem intervenção manual. Além disso, este repositório é usado a partir de múltiplos ambientes.
 Trabalhar sobre um `HEAD` desatualizado pode gerar diffs incorretos, conflitos de rebase, ou
 sobrescrever um bump de versão automático.
@@ -63,3 +63,12 @@ existentes no backend — não expõe endpoints próprios. Veja `README.md` para
 A skill `dontpad-cli` (usada por agentes Claude Code) vive em `skills/SKILL.md`, com referência
 detalhada de comandos em `skills/reference.md`. Mudanças de contrato do CLI (subcomandos, flags,
 comportamento) devem manter esses arquivos sincronizados com o código.
+
+### Publicação da CLI via PR
+
+Para validar a versão antes de distribuir, use o fluxo em duas fases do mesmo script.
+Com as mudanças de dependências já commitadas, execute
+`bash scripts/bump-version.sh cli X.Y.Z --prepare` na branch do PR.
+Após a CI e o merge, no commit integrado de main execute
+`bash scripts/bump-version.sh cli X.Y.Z --publish`. Esse modo envia só a tag anotada.
+As duas fases exigem arquivos rastreados limpos e preservam arquivos não rastreados.
