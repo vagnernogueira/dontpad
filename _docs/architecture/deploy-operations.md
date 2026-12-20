@@ -50,6 +50,8 @@ Notas:
 
 O arquivo `frontend/nginx.conf` envia `Cache-Control: no-store, no-cache, must-revalidate` para `/sw.js`, inclusive com parâmetros de consulta. O nome do script é fixo e o conteúdo pode mudar em cada release. A regra preserva o cache dos assets com hash, do manifesto e do HTML.
 
+O build usa `inlineWorkboxRuntime: true` para incluir o runtime do service worker no próprio `sw.js`. Assim, a instalação do worker independe de um segundo arquivo `workbox-*.js` na raiz. O cliente `workbox-window` segue como asset versionado. O fallback de navegação continua restrito a `/` e `/explorer`.
+
 Após `npm run build`, execute `bash scripts/check-sw-cache.sh` em `frontend/` com Docker ou use `CONTAINER_ENGINE=podman bash scripts/check-sw-cache.sh`. A CI confere os bytes e cabeçalhos em um nginx descartável.
 
 Em uma publicação atrás de CDN, compare o SHA-256 de `sw.js` na imagem, na origem e na borda. Confira também `Cache-Control`, `Age` e o estado do cache. Se uma regra da CDN continuar armazenando o script, configure o bypass apenas para o host do frontend e o caminho exato `/sw.js`. Uma resposta antiga já armazenada pode exigir invalidação pontual. Valide a atualização em um perfil com o worker anterior, fechando as abas controladas após a instalação, e em um perfil limpo.

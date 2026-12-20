@@ -11,6 +11,25 @@ describe('export service', () => {
     expect(html).not.toContain('onerror')
   })
 
+  it('keeps Markdown links and images while removing unsafe attributes and URLs', async () => {
+    const html = await markdownToHtml([
+      '[Docs](https://example.org/docs?q=1&lang=pt)',
+      '![Diagram](/diagram.png "Example")',
+      '<a href="javascript:alert(1)" onclick="alert(1)">Unsafe</a>',
+    ].join('\n\n'))
+    const doc = new DOMParser().parseFromString(html, 'text/html')
+
+    expect(doc.querySelector('a')?.getAttribute('href')).toBe('https://example.org/docs?q=1&lang=pt')
+    const image = doc.querySelector('img')
+    expect(image?.getAttribute('src')).toBe('/diagram.png')
+    expect(image?.getAttribute('alt')).toBe('Diagram')
+    expect(image?.getAttribute('title')).toBe('Example')
+    const unsafe = doc.querySelectorAll('a')[1]
+    expect(unsafe?.textContent).toBe('Unsafe')
+    expect(unsafe.hasAttribute('href')).toBe(false)
+    expect(unsafe.hasAttribute('onclick')).toBe(false)
+  })
+
   it('wraps rendered markdown in the expected document container', async () => {
     const html = await renderMarkdownDocument('# Title', '<style>.markdown-body{color:black;}</style>')
 

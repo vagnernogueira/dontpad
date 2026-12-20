@@ -39,6 +39,8 @@ export default defineConfig(({ command }) => ({
                 ],
             },
             workbox: {
+                // Keep the worker self-contained across releases and CDN cache changes.
+                inlineWorkboxRuntime: true,
                 cleanupOutdatedCaches: true,
                 navigateFallback: 'index.html',
                 navigateFallbackAllowlist: [/^\/$/, /^\/explorer(?:\/)?$/],
