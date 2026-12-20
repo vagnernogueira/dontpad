@@ -89,7 +89,7 @@ export const cmpSemver = compareVersions
 
 /**
  * A process launched through npm runs a Node executable and must never replace
- * that executable. Compiled bun/nexe binaries use their own executable path.
+ * that executable. Compiled Bun binaries use their own executable path.
  */
 export function isStandaloneBinary(executablePath: string = process.execPath): boolean {
     const executableName = path.basename(executablePath).toLowerCase()

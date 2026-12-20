@@ -95,9 +95,8 @@ npm run build
 npm run build:binary
 ```
 
-O script em `cli/scripts/build-binary.mjs` tenta `bun build --compile` primeiro
-(compilação cruzada nativa) e faz fallback para `nexe` por alvo. Os artefatos
-`são gerados na raiz do pacote para as três plataformas.
+O script em `cli/scripts/build-binary.mjs` requer o Bun no PATH. Ele usa
+`bun build --compile` para gerar os binários das três plataformas na raiz do pacote.
 
 A versão exibida por `--version` é embutida em tempo de build pelo `tsup`, então
 cada binário reporta sua própria versão mesmo sem um `package.json` adjacente.

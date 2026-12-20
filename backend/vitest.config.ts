@@ -6,11 +6,8 @@ export default defineConfig({
         include: ['src/__tests__/**/*.test.ts'],
         globals: false,
         pool: 'forks',
-        poolOptions: {
-            forks: {
-                singleFork: true
-            }
-        },
+        fileParallelism: false,
+        isolate: false,
         coverage: {
             reporter: ['text', 'json-summary'],
             include: ['src/**/*.ts'],
