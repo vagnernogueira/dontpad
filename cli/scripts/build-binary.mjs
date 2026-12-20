@@ -25,7 +25,6 @@ let failures = 0
 
 for (const target of TARGETS) {
   console.log(`\n=== Building ${target.label} ===`)
-  let built = false
 
   try {
     execSync(`bun build ${DIST} --compile --target=${target.bun} --outfile ${target.out}`, {
@@ -42,7 +41,6 @@ for (const target of TARGETS) {
 if (failures > 0) {
   console.error(`\nERROR: ${failures} target(s) failed.`)
   console.error('  Install bun: curl -fsSL https://bun.sh/install | bash')
-  console.error('  Or install nexe: npm install -g nexe')
   process.exit(1)
 }
 

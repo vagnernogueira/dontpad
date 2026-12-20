@@ -1,0 +1,41 @@
+name: PR checks
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [backend, frontend, cli]
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: ${{ matrix.package }}/package-lock.json
+      - run: npm ci --no-audit
+      - run: npm run lint
+      - run: npm test
+        env:
+          HOME: ${{ runner.temp }}
+          DOCUMENT_LOCKS_FILE: ${{ runner.temp }}/document-locks.json
+          DOCUMENT_METADATA_FILE: ${{ runner.temp }}/document-metadata.json
+      - run: npm run build
+      - uses: oven-sh/setup-bun@v2
+        if: matrix.package == 'cli'
+      - name: Check Linux binary
+        if: matrix.package == 'cli'
+        run: |
+          for bundle in dist/index.cjs dist/index.js; do
+            bun build "$bundle" --compile --outfile "$RUNNER_TEMP/dontpad"
+            test "$(HOME="$RUNNER_TEMP" "$RUNNER_TEMP/dontpad" --version)" = "$(node -p "require('./package.json').version")"
+          done

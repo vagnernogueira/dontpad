@@ -82,3 +82,15 @@ Atualizar este módulo ao alterar:
 - passos de run/build;
 - artefatos estáticos servidos pelo frontend (manifest, service worker, ícones PWA, fontes locais);
 - estratégia de proxy/domínios.
+
+### Validação de PR e release candidata
+
+O workflow `pr.yml` executa instalação limpa, lint, testes e build em Linux com Node 24 nos três pacotes. O job do CLI compila e executa com Bun os bundles local (`dist/index.cjs`) e de release (`dist/index.js`).
+
+A partir do commit integrado e validado em `main`, uma tag anotada como `v1.1.3-rc.1` dispara `docker-publish.yml`. Verifique os dois digests no GHCR e confirme que `latest` permaneceu inalterada. O script `scripts/bump-version.sh` só aceita versões estáveis e já faz push. O fluxo `cli-v*` publica binários e skill separadamente.
+
+Antes de promover, teste as imagens por digest em rede isolada com volume descartável e URLs de teste. O frontend publicado incorpora os endereços de produção. Intercepte HTTP e WebSocket no ambiente de teste ou faça um build local com URLs vazias e proxy de mesma origem. Valide edição entre dois navegadores, Explorer, download via `?pdf`, lock com recusa HTTP 403 e WS 4403 e recuperação do conteúdo e do lock após reinício.
+
+Para backup consistente, bloqueie tráfego, pare frontend e backend e confirme que nenhum processo escreve no volume. Registre os digests em execução e exporte o volume inteiro com `podman volume export` em diretório protegido. Confira checksum e restaure em um volume novo com `podman volume import`. Verifique juntos `yjs-data/`, `document-locks.json` e `document-metadata.json`. Preserve separadamente a configuração protegida do deploy.
+
+Para rollback, mantenha o tráfego suspenso, preserve o volume atual e recrie os dois serviços com os digests anteriores. Se precisar restaurar dados, use o volume novo verificado e reconcilie escritas posteriores ao backup antes de reabrir o tráfego. Confira saúde, edição, persistência e locks.
