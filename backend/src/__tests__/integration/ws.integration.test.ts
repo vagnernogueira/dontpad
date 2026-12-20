@@ -13,6 +13,7 @@ const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'dontpad-ws-test-'));
 
 const setupMockWebsocketUtils = () => {
     __setTestWebsocketUtils({
+        docs: { has: () => true },
         setupWSConnection: (conn: WebSocket) => {
             conn.send('connected');
         },

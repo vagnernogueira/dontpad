@@ -105,7 +105,7 @@ Endpoints de lock/acesso:
 
 ## Compatibilidade do armazenamento
 
-O backend usa `y-websocket` 1.5.4 por depender de `bin/utils` e registra seu próprio adaptador com `setPersistence`. Como essa biblioteca inicia `bindState` sem aguardar a Promise, o servidor pausa a leitura do socket até carregar o documento e registrar o listener de atualizações. As conexões de uma mesma sala compartilham a leitura inicial. A última desconexão remove a referência. Se a inicialização falhar, o servidor encerra a conexão para evitar sincronizar um documento vazio.
+O backend usa `y-websocket` 1.5.4 por depender de `bin/utils` e registra seu próprio adaptador com `setPersistence`. Como essa biblioteca inicia `bindState` sem aguardar a Promise, o servidor adia a entrega das mensagens ao Yjs até carregar o documento e registrar o listener de atualizações. As conexões de uma mesma sala compartilham a leitura inicial. A última desconexão descarta a leitura pendente. Durante a abertura, o socket continua processando fechamentos. A fila transitória aceita até 128 mensagens e 1 MiB por conexão. Acima desses limites, a conexão fecha com código 1009. Se a inicialização falhar, o servidor encerra a conexão para evitar sincronizar um documento vazio.
 
 A persistência da aplicação usa `y-leveldb` 0.2.0 com `level` 8. A dependência opcional 0.1.2 de `y-websocket` permanece aninhada. Não configure `YPERSISTENCE`, pois isso ativaria o armazenamento próprio da biblioteca. Use `YJS_DB_PATH`. As chaves de updates e metadados continuam no formato `v1` e os vetores usam `v1_sv`.
 

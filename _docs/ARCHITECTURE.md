@@ -161,7 +161,7 @@ _docs/
 
 - colaboração em tempo real usa Yjs (CRDT) como fonte de consistência;
 - acesso administrativo exige `x-docs-password` válido;
-- antes de responder à primeira solicitação de sincronização, o servidor carrega o estado persistido compartilhado pela sala. O CLI compara o texto sincronizado com a leitura HTTP antes de substituí-lo. Veja [compatibilidade do armazenamento](architecture/backend-runtime.md#compatibilidade-do-armazenamento).
+- antes de responder à primeira solicitação de sincronização, o servidor carrega o estado persistido compartilhado pela sala. Durante a carga inicial, o servidor aceita até 128 mensagens e 1 MiB por conexão antes de fechar com código 1009. O CLI compara o texto sincronizado com a leitura HTTP antes de substituí-lo. Veja [compatibilidade do armazenamento](architecture/backend-runtime.md#compatibilidade-do-armazenamento).
 - o CLI reutiliza apenas contratos já existentes: leitura por `GET /api/document-content` ou `GET /api/public-document-content`, e escrita/criação pela mesma sincronização Yjs/WebSocket do editor;
 - templates de documentos são listados por endpoint público dedicado e só podem ser aplicados automaticamente em documento novo ou vazio;
 - acesso por URL parametrizada (`pdf/view/raw`) usa endpoint dedicado de conteúdo e respeita lock por documento;

@@ -13,11 +13,12 @@ let metadataFilePath = process.env.DOCUMENT_METADATA_FILE || path.resolve(__dirn
 let persistence: SyncPersistence | null = null;
 
 type YWebsocketPersistenceAdapter = {
-    bindState: (docName: string, ydoc: Y.Doc) => Promise<void>;
+    bindState: (docName: string, ydoc: Y.Doc) => void;
     writeState: (docName: string, ydoc: Y.Doc) => Promise<void>;
 };
 
 type YWebsocketUtilsModule = {
+    docs: Pick<Map<string, Y.Doc>, 'has'>;
     setupWSConnection: (conn: WebSocket, req: IncomingMessage, options: { docName: string }) => void;
     setPersistence: (persistence: YWebsocketPersistenceAdapter) => void;
 };
@@ -629,35 +630,26 @@ export const __clearTestPersistence = () => {
     testPersistence = null;
 };
 
-// y-websocket 1.x calls bindState synchronously but does not await its result.
-// Share the initial read across every connection until the last one closes.
-const initialReads = new Map<string, Promise<void>>();
-
-const bindStoredDocument = async (docName: string, ydoc: Y.Doc) => {
-    const persistence = getPersistence();
-    const stored = await persistence.getYDoc(docName);
-    if (ydoc.isDestroyed) return;
-
-    const newUpdates = Y.encodeStateAsUpdate(ydoc);
-    Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(stored));
-    persistence.storeUpdate(docName, newUpdates);
-    ensureDocumentMetadata(docName);
-
-    ydoc.on('update', (update: Uint8Array) => {
-        persistence.storeUpdate(docName, update);
-        touchDocumentUpdatedAt(docName);
-    });
-};
+// y-websocket 1.x does not await bindState. Load first, then bind synchronously.
+const initialReads = new Map<string, { read: Promise<Y.Doc>; stored?: Y.Doc }>();
 
 const yWebsocketPersistenceAdapter: YWebsocketPersistenceAdapter = {
     bindState: (docName, ydoc) => {
-        const ready = bindStoredDocument(docName, ydoc);
-        initialReads.set(docName, ready);
-        return ready;
-    },
-    writeState: async (docName) => {
+        const stored = initialReads.get(docName)?.stored;
         initialReads.delete(docName);
-    }
+        if (!stored) throw new Error('Missing initial document state');
+        const persistence = getPersistence();
+        const newUpdates = Y.encodeStateAsUpdate(ydoc);
+        Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(stored));
+        persistence.storeUpdate(docName, newUpdates);
+        ensureDocumentMetadata(docName);
+
+        ydoc.on('update', (update: Uint8Array) => {
+            persistence.storeUpdate(docName, update);
+            touchDocumentUpdatedAt(docName);
+        });
+    },
+    writeState: async () => {}
 };
 
 const getYWebsocketUtils = (): YWebsocketUtilsModule => {
@@ -696,27 +688,52 @@ export default async function setupWSConnection(conn: WebSocket, req: IncomingMe
         }
     }
 
-    // Hold incoming sync requests until we can answer with the persisted state.
-    conn.pause();
-    const templateDocName = extractTemplateFromReq(req);
-    if (templateDocName) {
-        try {
-            await applyTemplateContentIfDocumentEmpty(docName, templateDocName);
-        } catch (error) {
-            console.error('Failed to apply document template', error);
+    // Keep close frames flowing while the first sync and awareness messages wait.
+    const pending: ArrayBuffer[] = [];
+    let bytes = 0;
+    conn.binaryType = 'arraybuffer';
+    const enqueue = (message: ArrayBuffer) => {
+        bytes += message.byteLength;
+        if (bytes > 1024 * 1024 || pending.length >= 128) {
+            conn.close(1009, 'Too much data before sync');
+            return;
         }
-    }
-
-    if (conn.readyState !== conn.OPEN) return;
+        pending.push(message);
+    };
+    conn.on('message', enqueue);
     incrementOpenSession(docName);
-    conn.on('close', () => {
+    conn.once('close', () => {
+        conn.off('message', enqueue);
+        pending.length = 0;
         decrementOpenSession(docName);
+        if (!isDocumentOpen(docName)) initialReads.delete(docName);
     });
 
     try {
-        getYWebsocketUtils().setupWSConnection(conn, req, { docName });
-        await initialReads.get(docName);
-        conn.resume();
+        const templateDocName = extractTemplateFromReq(req);
+        if (templateDocName) {
+            try {
+                await applyTemplateContentIfDocumentEmpty(docName, templateDocName);
+            } catch (error) {
+                console.error('Failed to apply document template', error);
+            }
+        }
+        if (conn.readyState !== conn.OPEN) return;
+
+        const utils = getYWebsocketUtils();
+        if (!utils.docs.has(docName)) {
+            const load = initialReads.get(docName) ?? { read: getPersistence().getYDoc(docName) };
+            initialReads.set(docName, load);
+            const stored = await load.read;
+            if (conn.readyState !== conn.OPEN) return;
+            if (!stored) throw new Error('Failed to read initial document state');
+            load.stored = stored;
+        }
+
+        conn.off('message', enqueue);
+        utils.setupWSConnection(conn, req, { docName });
+        for (const message of pending) conn.emit('message', message, true);
+        pending.length = 0;
     } catch {
         console.error('Failed to initialize WebSocket document');
         conn.terminate();
