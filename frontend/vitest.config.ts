@@ -11,6 +11,8 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    // Let jsdom provide per-window storage instead of Node's process-wide globals.
+    execArgv: ['--no-experimental-webstorage'],
     include: ['src/__tests__/**/*.test.ts'],
     globals: false,
     setupFiles: ['src/__tests__/setup.ts'],

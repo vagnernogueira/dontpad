@@ -1,4 +1,4 @@
-FROM docker.io/node:24.22.1-alpine AS builder
+FROM docker.io/node:26.15.1-alpine AS builder
 
 WORKDIR /usr/src/app
 

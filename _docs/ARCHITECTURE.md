@@ -73,7 +73,7 @@ Características principais:
 | CLI               | Node.js, TypeScript, commander.js                         |
 | Editor            | CodeMirror 6, @lezer/markdown                             |
 | Colaboração       | Yjs, y-websocket, y-codemirror.next                       |
-| Backend           | Node.js 24, Express 5, ws, TypeScript                     |
+| Backend           | Node.js 26, Express 5, ws, TypeScript                     |
 | Persistência      | y-leveldb, LevelDB, metadados JSON                        |
 | UI/UX             | Tailwind CSS v4 (modelo híbrido com `base.css` + `@config`), shadcn-vue, reka-ui, Lucide Vue Next, @fontsource-variable |
 | Export            | marked, html2pdf.js                                       |

@@ -11,7 +11,7 @@ e sem impacto direto nos pacotes `frontend/` e `backend/`.
 
 ## Pré-requisitos
 
-- Node.js 24+ (apenas para build a partir do código-fonte)
+- Node.js 24+ para compilar ou executar os bundles via Node. O CI testa as linhas 24 e 26, e a release usa Node 26.15.1 para o build.
 - npm 10+ (apenas para build a partir do código-fonte)
 
 ## Instalação
@@ -94,6 +94,8 @@ cd cli
 npm run build
 npm run build:binary
 ```
+
+O binário standalone incorpora o runtime do Bun. Atualizar o Node usado na compilação do TypeScript não muda esse runtime. O workflow `cli-release.yml` compila `dist/index.js` em cada plataforma. O script local usa `dist/index.cjs`.
 
 O script em `cli/scripts/build-binary.mjs` requer o Bun no PATH. Ele usa
 `bun build --compile` para gerar os binários das três plataformas na raiz do pacote.
