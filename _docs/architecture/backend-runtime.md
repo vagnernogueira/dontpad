@@ -45,6 +45,7 @@ Endpoints administrativos exigem header `x-docs-password` (senha mestra válida)
 
 - `GET /api/health`
 - `GET /api/documents`
+- `GET /api/documents/backup` gera `dontpad-backup.zip` em memória com JSZip e DEFLATE. A exportação contém o texto dos documentos em arquivos Markdown. Para rollback, preserve separadamente o volume completo com o backend parado, incluindo o estado Yjs e os metadados dos locks.
 - `GET /api/document-content?documentId=...`
 - `POST /api/documents/rename`
 - `DELETE /api/documents`
