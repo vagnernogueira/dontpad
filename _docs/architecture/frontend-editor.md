@@ -10,6 +10,8 @@ Este módulo documenta a arquitetura do frontend focada no editor colaborativo e
 - Reka UI 2.12.0 requer Vue >= 3.5.22. Verifique o peer e a versão do compilador ao atualizar os diálogos.
 - O plugin PostCSS do Tailwind 4.3.5 depende de Tailwind 4.3.5 e PostCSS ^8.5.25. Confira o grafo com `npm ls tailwindcss @tailwindcss/postcss postcss`. O utilitário `tailwind-merge` roda no navegador.
 - O lint de Markdown usa RE2JS no editor. Ao alterar essa dependência, confira o tamanho do precache e o funcionamento do diálogo de lint. Teste também o seletor com os dados locais em português e as fontes WOFF2 nos dois temas.
+- O markdownlint 0.42.2 usa a sintaxe matemática de micromark-extension-math 3.1.0. A prévia e o PDF usam marked e preservam as fórmulas como texto. O cálculo com `= ` usa o avaliador local.
+- O override de KaTeX 0.18.10 vale somente para micromark-extension-math 3.1.0. O intervalo original `^0.16.0` não recebe a correção de GHSA-238p-pmpm-9mq7. Remova a exceção quando o pacote pai aceitar uma versão corrigida. Ao atualizar, teste a correção de títulos junto de fórmulas e confira se o renderizador HTML do KaTeX continua ausente dos chunks.
 
 ## Donos
 
