@@ -9,6 +9,7 @@ const VERIFY_INTERVAL_MS = 100
 export interface SyncDocumentContentOptions {
   wsBaseUrl: string
   documentId: string
+  currentContent: string
   content: string
   password?: string
   readBack: () => Promise<string>
@@ -20,7 +21,7 @@ function delay(milliseconds: number): Promise<void> {
   })
 }
 
-function waitForInitialSync(provider: WebsocketProvider): Promise<void> {
+function waitForInitialSync(provider: WebsocketProvider, currentContent: string): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const timeout = setTimeout(() => {
       cleanup()
@@ -33,12 +34,14 @@ function waitForInitialSync(provider: WebsocketProvider): Promise<void> {
 
     const cleanup = () => {
       clearTimeout(timeout)
+      provider.doc.off('update', handleUpdate)
       provider.off('sync', handleSync)
       provider.off('connection-close', handleConnectionClose)
     }
 
     const handleSync = (isSynced: boolean) => {
-      if (!isSynced) {
+      // Older servers may send sync step 2 before the first LevelDB update.
+      if (!isSynced || (currentContent.length > 0 && provider.doc.getText('codemirror').length === 0)) {
         return
       }
 
@@ -62,6 +65,8 @@ function waitForInitialSync(provider: WebsocketProvider): Promise<void> {
       }
     }
 
+    const handleUpdate = () => handleSync(provider.synced)
+    provider.doc.on('update', handleUpdate)
     provider.on('sync', handleSync)
     provider.on('connection-close', handleConnectionClose)
   })
@@ -120,7 +125,10 @@ export async function syncDocumentContent(options: SyncDocumentContentOptions): 
   })
 
   try {
-    await waitForInitialSync(provider)
+    await waitForInitialSync(provider, options.currentContent)
+    if (ydoc.getText('codemirror').toString() !== options.currentContent) {
+      throw new Error('Document changed since the HTTP read. Review the latest content before retrying.')
+    }
     replaceDocumentContent(ydoc, options.content)
     await waitForPersistedContent(options.readBack, options.content)
   } finally {

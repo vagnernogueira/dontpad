@@ -102,8 +102,16 @@ export function useYjsEditor() {
       }
     })
 
+    let connectedOnce = false
     provider.on('status', (event: { status: string }) => {
       status.value = event.status
+      if (event.status === 'connected') {
+        // Peers keep our last awareness clock after disconnecting. Advance it
+        // on reconnect so they can show us before the periodic refresh.
+        const localState = provider.awareness.getLocalState()
+        if (connectedOnce && localState) provider.awareness.setLocalState(localState)
+        connectedOnce = true
+      }
     })
 
     // Set awareness

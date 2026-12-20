@@ -39,6 +39,7 @@ export function buildCreateCommand(): Command {
       }
 
       await syncDocumentContent({
+        currentContent,
         wsBaseUrl: context.wsBaseUrl,
         documentId: context.documentId,
         content: contentInput?.content ?? '',

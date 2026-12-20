@@ -142,6 +142,8 @@ dontpad update me/todo --file ./tmp/todo.md
 printf '# Atualizado pelo CLI\n' | dontpad update me/todo --stdin
 ```
 
+O CLI usa `y-websocket` 3.1 e compartilha o protocolo Yjs com o servidor 1.5. A criação e a atualização comparam o texto recebido por WebSocket com a leitura HTTP inicial. Em servidores antigos, o CLI aguarda o conteúdo salvo quando a primeira sincronização chega vazia. Se houver divergência, leia novamente o documento e revise as edições antes de repetir o comando. Essa verificação não torna a substituição atômica. Edições simultâneas podem ser mescladas pelo Yjs durante a escrita.
+
 ### Criação de documento
 
 ```bash

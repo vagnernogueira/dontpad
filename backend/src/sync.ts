@@ -603,6 +603,7 @@ export const __resetTestState = () => {
     documentLocks = {};
     documentsMetadata = {};
     activeDocumentSessions.clear();
+    initialReads.clear();
     persistence = null;
     yWebsocketUtils = null;
     yWebsocketPersistenceConfigured = false;
@@ -628,29 +629,34 @@ export const __clearTestPersistence = () => {
     testPersistence = null;
 };
 
+// y-websocket 1.x calls bindState synchronously but does not await its result.
+// Share the initial read across every connection until the last one closes.
+const initialReads = new Map<string, Promise<void>>();
+
+const bindStoredDocument = async (docName: string, ydoc: Y.Doc) => {
+    const persistence = getPersistence();
+    const stored = await persistence.getYDoc(docName);
+    if (ydoc.isDestroyed) return;
+
+    const newUpdates = Y.encodeStateAsUpdate(ydoc);
+    Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(stored));
+    persistence.storeUpdate(docName, newUpdates);
+    ensureDocumentMetadata(docName);
+
+    ydoc.on('update', (update: Uint8Array) => {
+        persistence.storeUpdate(docName, update);
+        touchDocumentUpdatedAt(docName);
+    });
+};
+
 const yWebsocketPersistenceAdapter: YWebsocketPersistenceAdapter = {
-    bindState: async (docName: string, ydoc: Y.Doc) => {
-        // Here you listen to sync events and write documents to the database.
-        const persistence = getPersistence();
-        const persistedYdoc = await persistence.getYDoc(docName);
-
-        // Merge the existing state from the database into the new document in memory
-        const newUpdates = Y.encodeStateAsUpdate(ydoc);
-        persistence.storeUpdate(docName, newUpdates);
-
-        Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(persistedYdoc));
-
-        ensureDocumentMetadata(docName);
-
-        ydoc.on('update', (update: Uint8Array) => {
-            persistence.storeUpdate(docName, update);
-            touchDocumentUpdatedAt(docName);
-        });
+    bindState: (docName, ydoc) => {
+        const ready = bindStoredDocument(docName, ydoc);
+        initialReads.set(docName, ready);
+        return ready;
     },
-    writeState: async (_docName: string, _ydoc: Y.Doc) => {
-        // This is called when all clients disconnect.
-        // For LevelDB we can just trust the incrementally stored updates.
-        return Promise.resolve();
+    writeState: async (docName) => {
+        initialReads.delete(docName);
     }
 };
 
@@ -690,6 +696,8 @@ export default async function setupWSConnection(conn: WebSocket, req: IncomingMe
         }
     }
 
+    // Hold incoming sync requests until we can answer with the persisted state.
+    conn.pause();
     const templateDocName = extractTemplateFromReq(req);
     if (templateDocName) {
         try {
@@ -699,10 +707,18 @@ export default async function setupWSConnection(conn: WebSocket, req: IncomingMe
         }
     }
 
+    if (conn.readyState !== conn.OPEN) return;
     incrementOpenSession(docName);
     conn.on('close', () => {
         decrementOpenSession(docName);
     });
 
-    getYWebsocketUtils().setupWSConnection(conn, req, { docName });
+    try {
+        getYWebsocketUtils().setupWSConnection(conn, req, { docName });
+        await initialReads.get(docName);
+        conn.resume();
+    } catch {
+        console.error('Failed to initialize WebSocket document');
+        conn.terminate();
+    }
 }
