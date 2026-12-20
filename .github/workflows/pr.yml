@@ -30,6 +30,9 @@ jobs:
           DOCUMENT_LOCKS_FILE: ${{ runner.temp }}/document-locks.json
           DOCUMENT_METADATA_FILE: ${{ runner.temp }}/document-metadata.json
       - run: npm run build
+      - name: Verify service worker cache headers in nginx
+        if: matrix.package == 'frontend'
+        run: bash scripts/check-sw-cache.sh
       - uses: oven-sh/setup-bun@v2
         if: matrix.package == 'cli'
       - name: Check Linux binary
