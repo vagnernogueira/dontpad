@@ -103,6 +103,20 @@ Endpoints de lock/acesso:
 3. `storeUpdate(docName, update)` persiste em LevelDB;
 4. estado é restaurado no próximo bind.
 
+## Compatibilidade do armazenamento
+
+O backend usa `y-websocket` 1.5.4 por depender de `bin/utils` e registra seu próprio adaptador com `setPersistence`. Como essa biblioteca inicia `bindState` sem aguardar a Promise, o servidor adia a entrega das mensagens ao Yjs até carregar o documento e registrar o listener de atualizações. As conexões de uma mesma sala compartilham a leitura inicial. A última desconexão descarta a leitura pendente. Durante a abertura, o socket continua processando fechamentos. A fila transitória aceita até 128 mensagens e 1 MiB por conexão. Acima desses limites, a conexão fecha com código 1009. Se a inicialização falhar, o servidor encerra a conexão para evitar sincronizar um documento vazio.
+
+A persistência da aplicação usa `y-leveldb` 0.2.0 com `level` 8. A dependência opcional 0.1.2 de `y-websocket` permanece aninhada. Não configure `YPERSISTENCE`, pois isso ativaria o armazenamento próprio da biblioteca. Use `YJS_DB_PATH`. As chaves de updates e metadados continuam no formato `v1` e os vetores usam `v1_sv`.
+
+Para validar uma troca, execute na raiz com imagens locais do backend identificadas por digest.
+
+```bash
+backend/scripts/check-leveldb-compat.sh "$IMAGEM_ANTERIOR" "$IMAGEM_CANDIDATA"
+```
+
+O script usa Podman por padrão, aceita `CONTAINER_ENGINE=docker` e cria um volume descartável. Alterna quatro aberturas entre imagens, verifica leitura, escrita, exclusão de caracteres, compactação, metadados e vetores. Valide também os locks e o arquivo de metadados da aplicação, que ficam fora do LevelDB. Antes de uma troca real, faça backup frio verificado de todo o volume. Ao reverter imagens, mantenha o volume atual para preservar as escritas recentes.
+
 ## Decisões arquiteturais
 
 - **LevelDB + y-leveldb:** simplicidade de operação self-hosted;

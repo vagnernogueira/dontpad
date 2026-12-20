@@ -19,10 +19,10 @@
     "cors": "^2.8.5",
     "express": "^4.18.2",
     "jszip": "^3.10.1",
-    "ws": "^8.16.0",
-    "y-leveldb": "^0.1.2",
+    "ws": "^8.23.4",
+    "y-leveldb": "^0.2.0",
     "y-websocket": "^1.5.0",
-    "yjs": "^13.6.14"
+    "yjs": "^13.6.33"
   },
   "overrides": {
     "minimatch@^10.0.0": "10.2.5",
@@ -37,7 +37,7 @@
     "@types/express": "^4.17.21",
     "@types/node": "^24.19.2",
     "@types/supertest": "^6.0.3",
-    "@types/ws": "^8.5.10",
+    "@types/ws": "^8.18.2",
     "eslint": "^9.0.0",
     "eslint-config-prettier": "^9.0.0",
     "globals": "^15.0.0",

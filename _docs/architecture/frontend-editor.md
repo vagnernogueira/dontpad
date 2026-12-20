@@ -298,6 +298,8 @@ Regras:
 
 ### Edição colaborativa
 
+Na reconexão, `useYjsEditor` republica o estado local de presença para avançar o relógio do protocolo de awareness. Assim, os demais clientes podem exibir o colaborador novamente sem esperar a atualização periódica. O texto continua em `Y.Text("codemirror")` e o histórico local usa `Y.UndoManager`.
+
 1. CodeMirror gera transaction local;
 2. binding Yjs aplica update no CRDT local;
 3. update é propagado por WebSocket;
