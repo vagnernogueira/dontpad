@@ -54,7 +54,7 @@ participantes.
 
 ### Pré-requisitos
 
-- Node.js 24+
+- Node.js 26.15.1 LTS recomendado. O CI também valida a linha 24.
 - npm 10+
 - GNU Make
 - Podman

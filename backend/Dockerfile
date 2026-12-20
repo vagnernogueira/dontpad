@@ -1,19 +1,19 @@
-FROM docker.io/node:24.22.1-alpine AS builder
+FROM docker.io/node:26.15.1-alpine AS builder
 
 WORKDIR /usr/src/app
 
 COPY package*.json ./
-RUN npm install
+RUN npm ci
 
 COPY . .
 RUN npm run build
 
-FROM docker.io/node:24.22.1-alpine
+FROM docker.io/node:26.15.1-alpine
 
 WORKDIR /usr/src/app
 
 COPY --from=builder /usr/src/app/package*.json ./
-RUN npm install --omit=dev
+RUN npm ci --omit=dev
 
 COPY --from=builder /usr/src/app/dist ./dist
 

@@ -35,13 +35,15 @@ Notas:
 
 ## Build backend
 
-- Docker multi-stage com `node:24.22.1-alpine`;
+- Docker multi-stage com `node:26.15.1-alpine`;
 - estágio builder compila TypeScript;
-- estágio runtime instala dependências de produção e executa `npm start`.
+- os dois estágios usam `npm ci` com o lockfile. O runtime instala apenas dependências de produção e executa `npm start`.
+
+Ao mudar a versão do Node ou do Alpine, valide o carregamento do módulo nativo do `classic-level` na arquitetura de destino. O Alpine usa musl. Não copie `node_modules` de um host com glibc. Antes do deploy execute `bash backend/scripts/check-leveldb-compat.sh "$IMAGEM_ANTERIOR" "$IMAGEM_CANDIDATA"` com referências por digest. O teste alterna as duas imagens sobre um volume descartável e verifica compactação, metadados e escritas após rollback.
 
 ## Build frontend
 
-- Docker multi-stage com `node:24.22.1-alpine` no builder e `nginx:alpine` no runtime;
+- Docker multi-stage com `node:26.15.1-alpine` no builder e `nginx:alpine` no runtime;
 - estágio builder recebe `VITE_BACKEND_HTTP_URL` e `VITE_BACKEND_WS_URL` como `build args` e executa `npm ci --legacy-peer-deps`;
 - `npm run build` gera o bundle Vite com `manifest.webmanifest`, `sw.js`, `robots.txt`, ícones públicos e assets tipográficos `.woff2` locais;
 - estágio runtime copia `dist/` para o Nginx e aplica configuração de SPA com `try_files ... /index.html`, proxy de `/api` para o backend e bypass de `?raw` para o serviço Node.
@@ -95,7 +97,9 @@ Atualizar este módulo ao alterar:
 
 ### Validação de PR e release candidata
 
-O workflow `pr.yml` executa instalação limpa, lint, testes e build em Linux com Node 24 nos três pacotes. O job do CLI compila e executa com Bun os bundles local (`dist/index.cjs`) e de release (`dist/index.js`).
+O workflow `pr.yml` executa instalação limpa, lint, testes e build em Linux com Node 26.15.1 e Node 24 nos três pacotes. O job do CLI compila e executa com Bun os bundles local (`dist/index.cjs`) e de release (`dist/index.js`).
+
+Os workflows de publicação usam Node 26.15.1. Ao atualizar a imagem base, confira a versão também em `pr.yml`, `docker-publish.yml` e `cli-release.yml`. Os testes de frontend desativam o WebStorage do Node apenas nos processos do Vitest com `--no-experimental-webstorage`. Assim o jsdom fornece o armazenamento de cada janela, sem depender de um arquivo compartilhado no host.
 
 A partir do commit integrado e validado em `main`, uma tag anotada como `v1.1.3-rc.1` dispara `docker-publish.yml`. Verifique os dois digests no GHCR e confirme que `latest` permaneceu inalterada. O script `scripts/bump-version.sh` só aceita versões estáveis e já faz push. O fluxo `cli-v*` publica binários e skill separadamente.
 
