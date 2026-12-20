@@ -15,6 +15,20 @@ cid=$("$engine" run -d --add-host backend:127.0.0.1 -p 127.0.0.1::80 \
 "$engine" exec "$cid" nginx -t
 address=$("$engine" port "$cid" 80/tcp)
 
+# nginx -t validates syntax before the container necessarily accepts HTTP.
+# Docker can reset a connection while the published port is coming up.
+for attempt in {1..5}; do
+    if curl -fsS --max-time 2 -o /dev/null "http://$address/"; then
+        break
+    else
+        status=$?
+    fi
+    if (( attempt == 5 || (status != 7 && status != 56) )); then
+        exit "$status"
+    fi
+    sleep 1
+done
+
 check_response() {
     local path=$1 expected_file=$2 expected_cache=$3
     curl -fsS --retry 4 --retry-connrefused "http://$address/$path" \
