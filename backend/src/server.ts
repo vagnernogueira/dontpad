@@ -10,6 +10,8 @@ import cors from 'cors';
 import { buildDocumentsBackupArchive } from './document-backup';
 
 const app = express();
+// Preserve Express 4 semantics for repeated and bracketed document parameters.
+app.set('query parser', 'extended');
 app.use(cors());
 app.use(express.json());
 const server = http.createServer(app);
@@ -50,8 +52,9 @@ app.get('/api/health', (req, res) => {
 app.get('/api/documents', async (req, res) => {
     try {
         const providedPassword = typeof req.headers['x-docs-password'] === 'string' ? req.headers['x-docs-password'] : '';
-        const contentContains = typeof req.query.contentContains === 'string' ? req.query.contentContains : '';
-        const contentMatchesRegex = typeof req.query.contentMatchesRegex === 'string' ? req.query.contentMatchesRegex : '';
+        const query = req.query;
+        const contentContains = typeof query.contentContains === 'string' ? query.contentContains : '';
+        const contentMatchesRegex = typeof query.contentMatchesRegex === 'string' ? query.contentMatchesRegex : '';
         if (!verifyDocumentsMasterPassword(providedPassword)) {
             res.status(403).json({ error: 'invalid_password' });
             return;
@@ -89,7 +92,8 @@ app.get('/api/document-content', async (req, res) => {
             return;
         }
 
-        const documentId = typeof req.query.documentId === 'string' ? req.query.documentId : '';
+        const query = req.query;
+        const documentId = typeof query.documentId === 'string' ? query.documentId : '';
         if (!documentId.trim()) {
             res.status(400).json({ error: 'document_id_required' });
             return;
@@ -105,13 +109,14 @@ app.get('/api/document-content', async (req, res) => {
 
 app.get('/api/public-document-content', async (req, res) => {
     try {
-        const documentId = typeof req.query.documentId === 'string' ? req.query.documentId : '';
+        const query = req.query;
+        const documentId = typeof query.documentId === 'string' ? query.documentId : '';
         if (!documentId.trim()) {
             res.status(400).json({ error: 'document_id_required' });
             return;
         }
 
-        const password = typeof req.query.password === 'string' ? req.query.password : '';
+        const password = typeof query.password === 'string' ? query.password : '';
         if (isDocumentLocked(documentId) && !verifyDocumentAccess(documentId, password)) {
             res.status(403).json({ error: 'invalid_password' });
             return;
@@ -192,7 +197,8 @@ app.get('/api/documents/backup', async (req, res) => {
 });
 
 app.get('/api/document-lock', (req, res) => {
-    const documentId = typeof req.query.documentId === 'string' ? req.query.documentId : '';
+    const query = req.query;
+    const documentId = typeof query.documentId === 'string' ? query.documentId : '';
     if (!documentId.trim()) {
         res.status(400).json({ error: 'document_id_required' });
         return;
@@ -268,15 +274,16 @@ app.get('/api/client-info', (req, res) => {
     res.json({ ip });
 });
 
-app.get('/:documentId(*)', async (req, res, next) => {
-    if (!Object.prototype.hasOwnProperty.call(req.query, 'raw')) {
+app.get('/{*documentId}', async (req, res, next) => {
+    const query = req.query;
+    if (!Object.prototype.hasOwnProperty.call(query, 'raw')) {
         next();
         return;
     }
 
     try {
-        const documentId = normalizeRequestedDocumentId(typeof req.params.documentId === 'string' ? req.params.documentId : '');
-        const password = typeof req.query.password === 'string' ? req.query.password : '';
+        const documentId = normalizeRequestedDocumentId(req.params.documentId?.join('/') ?? '');
+        const password = typeof query.password === 'string' ? query.password : '';
 
         if (isDocumentLocked(documentId) && !verifyDocumentAccess(documentId, password)) {
             res.status(403).type('html').send(renderRawPasswordPage());
