@@ -1,3 +1,16 @@
+.DEFAULT_GOAL := help
+.PHONY: help
+help:
+	@echo "help - Lista os alvos e seus parâmetros"
+	@echo "install - Instala dependências do backend e frontend"
+	@echo "dev-backend - Inicia o backend em desenvolvimento"
+	@echo "dev-frontend - Inicia o frontend em desenvolvimento"
+	@echo "test - Executa os testes do backend e frontend"
+	@echo "build - Testa e gera as duas imagens locais com IMAGE_REGISTRY e TAG"
+	@echo "push - Constrói e envia as duas imagens com IMAGE_REGISTRY e TAG"
+	@echo "run - Inicia o Compose com imagens publicadas no GHCR"
+	@echo "stop - Para os serviços sem excluir os volumes"
+
 IMAGE_REGISTRY ?= ghcr.io/vagnernogueira
 TAG ?= latest
 
