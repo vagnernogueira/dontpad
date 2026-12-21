@@ -26,6 +26,7 @@ cd cli && npm install   # cli/ é instalado à parte
 ### Build e testes (a partir da raiz)
 
 ```bash
+make help    # lista os alvos disponíveis e seus parâmetros
 make test    # roda os testes de backend/ e frontend/
 make build   # roda os testes, builda a imagem do backend e a do frontend (podman)
 ```
