@@ -9,7 +9,7 @@
 #          vX.Y.Z, dispara .github/workflows/docker-publish.yml (imagens
 #          dontpad-backend/dontpad-frontend no GHCR).
 #   cli  — bumpa cli/, tag cli-vX.Y.Z, dispara
-#          .github/workflows/cli-release.yml (binários standalone + skill).
+#          .github/workflows/cli-release.yml (binários standalone e seus checksums).
 #
 # Passos (nesta ordem):
 #   1. Valida os argumentos (modo + semver X.Y.Z, apenas dígitos).

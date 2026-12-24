@@ -4,7 +4,6 @@ import { buildCliCommand } from './commands/cli-command'
 import { buildConfigCommand } from './commands/config-command'
 import { buildCreateCommand } from './commands/create-command'
 import { buildGetCommand } from './commands/get-command'
-import { buildSkillCommand } from './commands/skill-command'
 import { buildUpdateCommand } from './commands/update-command'
 import { withStructuredHelp } from './help'
 import { VERSION } from './version'
@@ -20,8 +19,7 @@ export function buildCli(): Command {
     .addCommand(buildCliCommand())
     .addCommand(buildGetCommand())
     .addCommand(buildUpdateCommand())
-    .addCommand(buildCreateCommand())
-    .addCommand(buildSkillCommand()),
+    .addCommand(buildCreateCommand()),
     `
 Examples:
   dontpad config set --base-url http://localhost:1234

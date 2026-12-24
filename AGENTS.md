@@ -91,8 +91,8 @@ npm run dev -- config set --base-url http://localhost:3001 --master-password min
 dontpad cli update --check-only
 dontpad cli update --yes
 
-# 5) Instalar a skill no Claude Code (para agentes)
-dontpad skill install
+# 5) Skill para agentes: usar o catálogo vagnernogueira/agent-skills
+# Gerenciar dontpad-cli pelo skillctl, conforme as instruções do catálogo.
 ```
 
 ## Arquitetura
