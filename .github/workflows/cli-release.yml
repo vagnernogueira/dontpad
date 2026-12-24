@@ -1,11 +1,11 @@
 name: CLI Build and Release
 
-# Distribui o pacote `cli/` (binários standalone + skill empacotada) via GitHub
+# Distribui o pacote `cli/` (binários standalone e seus checksums) via GitHub
 # Releases em tags dedicadas `cli-v*`, sem colidir com um eventual versionamento
 # do app inteiro (`v*`). Alinhado aos contratos criados em S1/S2:
 #   - tag: cli-v<semver>  (ex.: cli-v0.2.0)
 #   - binários: dontpad-linux-x64, dontpad-darwin-arm64, dontpad-win-x64.exe
-#   - skill: skills.tar.gz (+ skills.tar.gz.sha256)
+#   - checksums: um arquivo .sha256 por binário
 #   - repo: vagnernogueira/dontpad
 #
 # Espelha o padrão dos workflows release.yml do aave-cli e llama-cli, com os
@@ -78,7 +78,7 @@ jobs:
           - os: ubuntu-latest
             target: linux-x64
             ext: ''
-          - os: macos-latest
+          - os: macos-15
             target: darwin-arm64
             ext: ''
           - os: windows-latest
@@ -153,11 +153,12 @@ jobs:
         run: |
           set -eo pipefail
           test "$RELEASE_TAG" = "cli-v$(jq -r .version cli/package.json)"
-          tar czf assets/skills.tar.gz -C cli skills
           cd assets
-          sha256sum skills.tar.gz > skills.tar.gz.sha256
-          for file in dontpad-linux-x64 dontpad-darwin-arm64 dontpad-win-x64.exe skills.tar.gz; do
+          for file in dontpad-linux-x64 dontpad-darwin-arm64 dontpad-win-x64.exe; do
             sha256sum -c "$file.sha256"
             test -s "$file"
           done
-          gh release create "$RELEASE_TAG" --verify-tag --latest=false --generate-notes ./*
+          gh release create "$RELEASE_TAG" --verify-tag --latest=false --generate-notes \
+            dontpad-linux-x64 dontpad-linux-x64.sha256 \
+            dontpad-darwin-arm64 dontpad-darwin-arm64.sha256 \
+            dontpad-win-x64.exe dontpad-win-x64.exe.sha256

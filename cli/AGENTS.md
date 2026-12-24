@@ -41,7 +41,7 @@ O script (com `set -euo pipefail` e rollback automático em caso de falha):
 3. Cria o commit `chore(release): bump cli version to X.Y.Z`.
 4. Cria a tag **anotada** `cli-vX.Y.Z` (prefixo `cli-v`, não `v` sozinho — reservado ao modo `app`).
 5. Roda `git push --follow-tags`, que dispara `.github/workflows/cli-release.yml` (build dos
-   binários, empacotamento de `skills.tar.gz`, publicação da GitHub Release).
+   binários e seus checksums, publicação da GitHub Release).
 
 Não edite `package.json`/`package-lock.json` manualmente para isso e não crie a tag à mão — o
 script já garante working tree limpa, mensagem de commit e push atômicos.
@@ -58,11 +58,15 @@ terminal para uma instância self-hosted do Dontpad. Reutiliza os contratos HTTP
 existentes no backend — não expõe endpoints próprios. Veja `README.md` para uso e
 `../CLAUDE.md` (raiz do monorepo) para a arquitetura completa do projeto Dontpad.
 
-## Skill do Claude Code
+## Skill para agentes
 
-A skill `dontpad-cli` (usada por agentes Claude Code) vive em `skills/SKILL.md`, com referência
-detalhada de comandos em `skills/reference.md`. Mudanças de contrato do CLI (subcomandos, flags,
-comportamento) devem manter esses arquivos sincronizados com o código.
+A skill `dontpad-cli` é mantida exclusivamente em
+[vagnernogueira/agent-skills](https://github.com/vagnernogueira/agent-skills), em
+`skills/dontpad-cli`. Use o `skillctl` e as instruções do catálogo para instalar,
+sincronizar e validar a skill. Este projeto distribui somente o executável CLI e
+seus checksums; não mantenha cópias da skill aqui. Mudanças de comandos, flags ou
+comportamento devem ser comunicadas ao responsável pelo catálogo para atualizar
+as instruções lá, em uma entrega independente.
 
 ### Publicação da CLI via PR
 

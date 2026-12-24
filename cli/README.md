@@ -110,7 +110,6 @@ cada binário reporta sua própria versão mesmo sem um `package.json` adjacente
 ```bash
 dontpad --help
 dontpad cli update --help
-dontpad skill --help
 dontpad get --help
 dontpad update --help
 dontpad create --help
@@ -184,32 +183,40 @@ dontpad cli update --force --yes
 - Em Windows, o auto-update é desabilitado porque um `.exe` em execução não pode
   ser substituído atomicamente.
 
-### Gerenciamento da skill
+### Skill para agentes (catálogo externo)
 
-O subcomando `skill` gerencia a instalação da skill `dontpad-cli` para Claude Code
-a partir do mesmo release `cli-v*`:
+A skill `dontpad-cli` é mantida exclusivamente no catálogo
+[vagnernogueira/agent-skills](https://github.com/vagnernogueira/agent-skills), em
+`skills/dontpad-cli`. Use o `skillctl` conforme as instruções do catálogo para
+instalar, sincronizar e validar a skill para seu cliente de agentes.
 
-```bash
-dontpad skill install
-dontpad skill install --force
-dontpad skill install --target /opt/agents/dontpad-cli
+O CLI não distribui nem gerencia skills. O grupo `dontpad skill` foi removido;
+instalação e atualização da skill passam pelo catálogo, independentemente da
+versão do executável. Instalações e metadados legados não são removidos ou migrados
+pelo executável: siga o procedimento de adoção do catálogo com `skillctl`.
+Releases antigas permanecem como histórico; seus pacotes de skill não são a
+origem para novas instalações.
 
-dontpad skill update
+### Publicação do executável
 
-dontpad skill status
-dontpad skill status --json
-
-dontpad skill uninstall
-```
-
-O artefato `skills.tar.gz` (SHA-256 em `skills.tar.gz.sha256`) é baixado do release,
-verificado, extraído e instalado atomicamente no diretório alvo. O diretório padrão é
-`~/.agents/skills/dontpad-cli`. Metadados são persistidos em `~/.config/dontpad/skill.json`.
-Para o Claude Code enxergar a skill, crie um symlink em `~/.claude/skills/dontpad-cli`:
+A release `cli-vX.Y.Z` publica somente os três binários da tabela de instalação e
+seus três checksums `.sha256`. Não há pacote de skill ou companion obrigatório.
+A partir da raiz do repositório, prepare a versão na branch do PR:
 
 ```bash
-ln -sf ../../.agents/skills/dontpad-cli ~/.claude/skills/dontpad-cli
+bash scripts/bump-version.sh cli X.Y.Z --prepare
 ```
+
+Após CI e integração em `main`, o responsável pela publicação executa:
+
+```bash
+bash scripts/bump-version.sh cli X.Y.Z --publish
+```
+
+O workflow `cli-release.yml` valida os executáveis e checksums e publica a release
+sem mudar o Latest do aplicativo web. Instale somente o binário da sua plataforma
+seguindo a seção de instalação acima; `dontpad cli update` continua atualizando
+somente esse executável.
 
 ## Contratos reutilizados
 

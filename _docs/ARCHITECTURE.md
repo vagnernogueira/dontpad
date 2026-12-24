@@ -47,6 +47,7 @@ O DontPad é uma aplicação full-stack para edição colaborativa de documentos
 
 - Frontend SPA/PWA: Vue 3 + CodeMirror 6 + service worker para shell estático;
 - CLI opcional: Node.js + commander.js para automação operacional e integração por terminal;
+- Distribuição CLI: executáveis e checksums em releases `cli-v*`; skill `dontpad-cli` exclusivamente no catálogo `vagnernogueira/agent-skills`, gerenciada por `skillctl` (sem subcomando `dontpad skill`);
 - Backend: Node.js + Express + WebSocket;
 - Sincronização: Yjs (CRDT), com persistência incremental em LevelDB.
 
