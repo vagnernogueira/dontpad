@@ -271,7 +271,6 @@ Referências externas:
 - [Yjs](https://docs.yjs.dev/)
 - [Tailwind CSS](https://tailwindcss.com/docs)
 - [Vite](https://vitejs.dev/guide/)
-- [Contexto IA interno](./ia-context/)
 
 ---
 
