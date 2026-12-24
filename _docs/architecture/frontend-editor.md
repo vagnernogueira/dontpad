@@ -1,8 +1,14 @@
 # Frontend Editor (Vue + CodeMirror + Yjs)
 
+[Voltar à arquitetura do DontPad](../ARCHITECTURE.md)
+
 ## Escopo
 
 Este módulo documenta a arquitetura do frontend focada no editor colaborativo e no shell executado no browser: bootstrap da SPA/PWA, componentes, comandos, extensões, plugins, serviços e fluxos de dados.
+
+## Convenções de interface
+
+Use componentes de `lucide-vue-next` para ícones. Evite SVG inline nos templates Vue. Reutilize os componentes em `src/components/ui/` e execute `npm run shadcn:info` dentro de `frontend/` para conferir a configuração. O manifest usa ícones SVG em `public/`. Verifique a compatibilidade se o instalador exigir PNG.
 
 ## Compatibilidade das dependências do editor
 
@@ -22,15 +28,15 @@ Este módulo documenta a arquitetura do frontend focada no editor colaborativo e
 - `frontend/index.html` — shell HTML mínimo da SPA/PWA
 - `frontend/src/main.ts` — bootstrap Vue Router + registro do service worker + import de tipografia local
 - `frontend/vite.config.ts` — configuração de build, manifest e service worker via `vite-plugin-pwa`
-- `frontend/src/components/*.vue` — 14 componentes Vue
-- `frontend/src/components/ui/` — 13 diretórios de componentes shadcn-vue (`alert`, `alert-dialog`, `avatar`, `badge`, `button`, `card`, `checkbox`, `dialog`, `input`, `label`, `separator`, `switch`, `table`)
+- `frontend/src/components/*.vue` — componentes Vue
+- `frontend/src/components/ui/` — diretórios de componentes shadcn-vue (`alert`, `alert-dialog`, `avatar`, `badge`, `button`, `card`, `checkbox`, `dialog`, `dropdown-menu`, `input`, `label`, `scroll-area`, `separator`, `switch`, `table`)
 - `frontend/src/lib/utils.ts` — utilitário `cn()` (clsx + tailwind-merge)
-- `frontend/src/composables/*.ts` — 5 composables Vue 3
-- `frontend/src/cm-commands/*` — 5 arquivos (formatting, history, insertions, table, index)
+- `frontend/src/composables/*.ts` — composables Vue 3
+- `frontend/src/cm-commands/*` — arquivos (editor, formatting, history, insertions, table, index)
 - `frontend/src/cm-extensions/*` — 2 arquivos (editor-theme, index)
 - `frontend/src/cm-plugins/*` — plugins do editor (widgets, keymaps estaticos, keymaps contextuais e barrel index)
-- `frontend/src/cm-utils/*` — 7 módulos utilitários (inclui helper local de foco/seleção do editor)
-- `frontend/src/services/*` — 5 serviços + barrel index
+- `frontend/src/cm-utils/*` — módulos utilitários (inclui helper local de foco/seleção do editor)
+- `frontend/src/services/*` — serviços + barrel index
 - `frontend/src/styles/*.css` — 5 arquivos CSS modulares (inclui camada de componentes)
 - `frontend/src/__tests__/unit/*` — testes unitários Vitest para utilitários e serviços do frontend
 
@@ -38,15 +44,15 @@ Este módulo documenta a arquitetura do frontend focada no editor colaborativo e
 
 ```filesystem
 src/
-├── components/       # 14 componentes Vue
-│   └── ui/           # componentes shadcn-vue compartilhados (13 diretórios)
+├── components/       # componentes Vue
+│   └── ui/           # componentes shadcn-vue compartilhados
 ├── lib/              # utils.ts — cn()
-├── composables/      # 5 composables (lógica reativa extraída)
-├── services/         # 5 serviços + barrel index
-├── cm-commands/      # 5 arquivos (formatting, history, insertions, table, index)
+├── composables/      # composables (lógica reativa extraída)
+├── services/         # serviços + barrel index
+├── cm-commands/      # arquivos (editor, formatting, history, insertions, table, index)
 ├── cm-extensions/    # 2 arquivos (editor-theme, index)
 ├── cm-plugins/       # plugins do editor (widgets, keymaps estaticos, keymaps contextuais e barrel index)
-├── cm-utils/         # 7 módulos utilitários
+├── cm-utils/         # módulos utilitários
 └── styles/           # 5 arquivos CSS modulares
 ```
 
@@ -218,7 +224,6 @@ CSS global organizado em módulos importados sequencialmente por `index.css`:
 | Arquivo | Conteúdo |
 |---|---|
 | `base.css` | Entrada do Tailwind CSS v4 com `@import "tailwindcss"`, `@config "../../tailwind.config.js"`, `@custom-variant dark`, variáveis CSS do projeto/shadcn-vue, mapeamento de `--font-ui`/`--font-code` para fontes locais variáveis e estilos de `html`/`body` |
-| `components.css` | Abstrações CSS com `@layer components` e `@apply` (layout, botões, inputs); classes de diálogo (`.dialog-*`) mantidas apenas como fallback |
 | `codemirror.css` | Estilos do CodeMirror (editor chrome, cursor, gutter) |
 | `plugins.css` | Widgets de plugins CM (code blocks, links, images, checkboxes, etc.) |
 | `collaboration.css` | Cursores Yjs e avatares de colaboradores |
@@ -230,21 +235,6 @@ CSS global organizado em módulos importados sequencialmente por `index.css`:
 - O projeto usa Tailwind CSS v4 em modo híbrido: o CSS é inicializado por `@import "tailwindcss"`, mas `frontend/tailwind.config.js` continua ativo via `@config`.
 - `tailwind.config.js` concentra tokens customizados (`spacing`, `fontFamily`, `colors`, `borderRadius`), breakpoint `xs` e plugins como `tailwindcss-animate`.
 - A documentação não deve tratar este setup como uma configuração v4 puramente CSS-first com todos os tokens migrados para `@theme inline`, porque esse não é o estado atual do repositório.
-
-### CSS Component Layer (`components.css`)
-
-Utiliza `@layer components` com `@apply` para criar abstrações reutilizáveis que substituem padrões inline repetidos. Classes disponíveis:
-
-| Categoria | Classes | Uso |
-|---|---|---|
-| Layout | `.page-header`, `.page-header-link`, `.page-header-badge` | Header renderizado por `EditorHeader.vue` e Explorer |
-| Layout | `.toolbar`, `.toolbar-divider` | Container de toolbar e divisores verticais |
-| Botões | `.btn-primary`, `.btn-secondary`, `.btn-danger`, `.btn-icon` | Botões de ação padronizados |
-| Botões | `.btn-dialog-cancel`, `.btn-dialog-confirm`, `.btn-dialog-danger` | Botões de footer de diálogo (usam os primitivos shadcn como container) |
-| Inputs | `.input-field`, `.input-label` | Campos de formulário padronizados |
-| Diálogos | `.dialog-overlay`, `.dialog-card`, `.dialog-card-sm`, `.dialog-title`, `.dialog-footer` | Estrutura legacy — mantida para retrocompatibilidade; não usada pelos diálogos migrados |
-
-Por estar em `@layer components`, essas classes podem ser sobrescritas por utilidades Tailwind quando necessário.
 
 ## Design tokens Tailwind
 
@@ -259,7 +249,7 @@ Tokens customizados registrados em `tailwind.config.js`:
 | Font | `code` | Fira Code, Consolas | `font-code` |
 | Color | `code-bg` | #e8eef2 | `bg-code-bg` |
 | Screen | `xs` | 480px | `xs:...` |
-| Colors (shadcn) | `background`, `foreground`, `primary`, `secondary`, `muted`, `accent`, `destructive`, `border`, `input`, `ring`, `card`, `popover` | `hsl(var(--*))` | `bg-background`, `text-foreground`, etc. |
+| Colors (shadcn) | `background`, `foreground`, `primary`, `secondary`, `muted`, `accent`, `destructive`, `border`, `input`, `ring`, `card`, `popover` | `var(--nome-do-token)` | `bg-background`, `text-foreground`, etc. |
 | Border radius (shadcn) | `lg`, `md`, `sm` | `var(--radius)` derivados | `rounded-lg`, `rounded-md`, `rounded-sm` |
 
 Observação:
@@ -346,6 +336,8 @@ Contexto operacional: a configuração da CLI vive em `frontend/components.json`
 | `ui/button/` | `Button` com variantes via `class-variance-authority` | Instalado |
 | `ui/card/` | Containers visuais estruturados | Instalado |
 | `ui/checkbox/` | Seleção booleana em formulários | Instalado |
+| `ui/dropdown-menu/` | Menus de ações | Instalado |
+| `ui/scroll-area/` | Área de rolagem | Instalado |
 | `ui/dialog/` | Diálogos, overlay, header/footer e variações de conteúdo | Instalado |
 | `ui/input/` | Campos de texto base | Instalado |
 | `ui/label/` | Labels de formulário | Instalado |

@@ -1,5 +1,7 @@
 # Segurança e Controle de Acesso
 
+[Voltar à arquitetura do DontPad](../ARCHITECTURE.md)
+
 ## Escopo
 
 Consolida decisões e práticas de segurança aplicáveis ao editor colaborativo, APIs administrativas e conexões WebSocket.
@@ -7,6 +9,11 @@ Consolida decisões e práticas de segurança aplicáveis ao editor colaborativo
 ## Donos
 
 - Time de Desenvolvimento DontPad
+
+## Arquivos-fonte principais
+
+- [Autorização HTTP](../../backend/src/server.ts) e [senhas e handshake](../../backend/src/sync.ts)
+- [Controle de acesso do editor](../../frontend/src/composables/useDocumentAccess.ts)
 
 ## Áreas cobertas
 

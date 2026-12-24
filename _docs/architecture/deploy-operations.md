@@ -1,5 +1,7 @@
 # Deploy e Operações
 
+[Voltar à arquitetura do DontPad](../ARCHITECTURE.md)
+
 ## Escopo
 
 Documenta execução local, build, deploy conteinerizado, variáveis de ambiente, publicação em produção e os artefatos estáticos relevantes do frontend, incluindo PWA e tipografia local.
@@ -7,6 +9,10 @@ Documenta execução local, build, deploy conteinerizado, variáveis de ambiente
 ## Donos
 
 - Time de Desenvolvimento DontPad
+
+## Arquivos-fonte principais
+
+Consulte o [Makefile](../../Makefile), o [Compose](../../docker-compose.yml), o [workflow de imagens](../../.github/workflows/docker-publish.yml) e a [resolução de URLs](../../frontend/src/services/config.ts).
 
 ## Execução local
 
@@ -20,7 +26,20 @@ Documenta execução local, build, deploy conteinerizado, variáveis de ambiente
 Serviços principais:
 
 - `backend`: expõe `127.0.0.1:1234`, usa volume `yjs_data`, recebe `PORT` e `DOCUMENTS_MASTER_PASSWORD`;
-- `frontend`: expõe `127.0.0.1:8080`, depende do backend, injeta `VITE_BACKEND_HTTP_URL` e `VITE_BACKEND_WS_URL`, serve o bundle estático com `manifest.webmanifest`, `sw.js`, ícones PWA e tipografia local, e encaminha `/api` e acessos `?raw` para o backend.
+- `frontend`: expõe `127.0.0.1:8080`, depende do backend, serve o bundle estático com `manifest.webmanifest`, `sw.js`, ícones PWA e tipografia local, e encaminha `/api` e acessos `?raw` para o backend.
+
+## Imagens e configuração da instância
+
+Em uma instalação nova, copie `.env.example` para `.env` na raiz e defina uma senha mestra exclusiva. Use `make run` para iniciar a pilha do Compose e `make stop` para encerrá-la preservando o volume. O Compose aponta por padrão para `latest` no GHCR. Confira a imagem escolhida antes de subir a pilha, inclusive se acabou de executar `make build`.
+
+O workflow publica versões `v*` e atualiza `latest` em versões estáveis. Para inspecionar as imagens, use Podman ou substitua `podman` por `docker`.
+
+```bash
+podman pull ghcr.io/vagnernogueira/dontpad-backend:latest
+podman pull ghcr.io/vagnernogueira/dontpad-frontend:latest
+```
+
+**Opção A — URLs compiladas.** A imagem pública do frontend incorpora os endereços de produção definidos no build. Para outro domínio, configure `VITE_BACKEND_HTTP_URL` e `VITE_BACKEND_WS_URL` antes de gerar a imagem e selecione a imagem correspondente no Compose. Alterar o ambiente do contêiner em execução não reescreve o bundle. Com ambas vazias no build, o navegador usa a mesma origem e o caminho `/api` para WebSocket.
 
 ## Variáveis de ambiente críticas
 

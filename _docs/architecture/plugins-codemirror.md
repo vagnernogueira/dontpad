@@ -1,5 +1,7 @@
 # Plugins CodeMirror
 
+[Voltar à arquitetura do DontPad](../ARCHITECTURE.md)
+
 ## Escopo
 
 Detalha arquitetura dos plugins do editor: taxonomia, composição, precedência de keymaps, snippets e limites do parser matemático.

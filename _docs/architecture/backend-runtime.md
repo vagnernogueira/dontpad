@@ -1,5 +1,7 @@
 # Backend Runtime (Express + WebSocket + Yjs)
 
+[Voltar à arquitetura do DontPad](../ARCHITECTURE.md)
+
 ## Escopo
 
 Este módulo cobre execução backend, contratos HTTP/WS, persistência CRDT, lock de documentos e responsabilidades de `server.ts` e `sync.ts`.
