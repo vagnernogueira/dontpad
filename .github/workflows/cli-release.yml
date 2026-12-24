@@ -24,6 +24,10 @@ on:
         required: true
         type: string
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
@@ -130,6 +134,7 @@ jobs:
         if: github.event_name != 'pull_request'
         with:
           name: dontpad-${{ matrix.target }}
+          retention-days: 2
           path: cli/dontpad-${{ matrix.target }}*
           if-no-files-found: error
 
