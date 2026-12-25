@@ -10,6 +10,12 @@ Este módulo documenta a arquitetura do frontend focada no editor colaborativo e
 
 Use componentes de `lucide-vue-next` para ícones. Evite SVG inline nos templates Vue. Reutilize os componentes em `src/components/ui/` e execute `npm run shadcn:info` dentro de `frontend/` para conferir a configuração. O manifest usa ícones SVG em `public/`. Verifique a compatibilidade se o instalador exigir PNG.
 
+## Build do frontend
+
+O [frontend](../../frontend/package.json) usa Vite 6 com `@vitejs/plugin-vue` 5 e `vite-plugin-pwa` 1. O Vite usado pelo Vitest no backend e na CLI é independente. No frontend, uma atualização para Vite 8 requer plugins com faixas compatíveis e a migração da [divisão de chunks](../../frontend/vite.config.ts). O [guia de migração do Vite](https://vite.dev/guide/migration.html) descreve a remoção de `manualChunks` em formato de objeto. Revise também `maxParallelFileOps`.
+
+Valide a resolução com `npm ci` em `frontend/`. A instalação com `--legacy-peer-deps` usada na imagem ignora conflitos entre plugins. Execute lint, testes e `npm run build`, que também [confere a versão do jsPDF](../../frontend/scripts/check-pdf-bundle.mjs). Verifique o carregamento sob demanda de Markdown e PDF e o [cache da PWA](./deploy-operations.md#cache-do-service-worker).
+
 ## Compatibilidade das dependências do editor
 
 - Ao atualizar CodeMirror, confira com `npm ls @codemirror/state @codemirror/view` se as extensões e o binding Yjs compartilham as mesmas instâncias. Valide seleção, atalhos e undo local após uma edição remota.
@@ -292,8 +298,8 @@ Formatos suportados:
 Regras:
 
 - Sem parâmetro especial, o comportamento padrão continua sendo edição colaborativa.
-- Em conflito de parâmetros, a prioridade é `pdf` > `view` > `raw`.
-- Em documento travado, o frontend solicita senha e só libera modo especial após validação bem-sucedida.
+- Quando a [SPA interpreta a URL](../../frontend/src/components/DocumentRoute.vue), a prioridade é `pdf` > `view` > `raw`. Para uma nota protegida, ela solicita a senha antes de exibir o conteúdo.
+- Em uma navegação HTTP direta na imagem de produção, o [Nginx](../../frontend/nginx.conf) encaminha o parâmetro `raw` ao backend antes de servir a SPA, mesmo que a consulta inclua outros parâmetros. A resposta é HTML com o texto escapado em `<pre>` ou HTTP 403 para acesso negado. Veja [acesso por URL](./security.md#acesso-parametrizado-por-url).
 
 ### Edição colaborativa
 

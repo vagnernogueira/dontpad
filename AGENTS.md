@@ -18,9 +18,10 @@ Cada pacote tem seu próprio `package.json`, `node_modules`, lint e testes. Inst
 ### Setup
 
 ```bash
-cp .env.example .env   # definir DOCUMENTS_MASTER_PASSWORD na raiz
-make install            # npm install em backend/ e frontend/
-cd cli && npm install   # cli/ é instalado à parte
+test -e .env || cp .env.example .env   # definir DOCUMENTS_MASTER_PASSWORD na instalação nova
+npm --prefix backend ci
+npm --prefix frontend ci
+npm --prefix cli ci
 ```
 
 ### Build e testes (a partir da raiz)
@@ -89,7 +90,7 @@ npm run build:binary
 
 # 3) Configurar base-url e (opcionalmente) senha mestra
 # (store persiste em ~/.config/dontpad/cli.json)
-npm run dev -- config set --base-url http://localhost:3001 --master-password minha-senha
+npm start -- config set --base-url http://localhost:1234
 
 # 4) Auto-update do binário standalone (usando dontpad standalone)
 # (disponível apenas no binário compilado)
@@ -118,20 +119,19 @@ Documentação completa e viva vive em `_docs/` — **leia-a antes de mudanças 
 ### Fluxo de dados essencial
 
 ```
-Browser (Vue 3 + CodeMirror 6 + Yjs)
-    │  HTTP API + WebSocket (sync Yjs)
-Backend (Express + ws, mesmo processo)
-    │  y-leveldb
-LevelDB (backend/db/yjs-data/)
-
-CLI (commander.js) ──┬─ leitura: GET /api/document-content | /api/public-document-content
-                      └─ escrita/criação: mesma sincronização Yjs/WebSocket do editor (sem endpoint próprio)
+Navegador e CLI → HTTPS/WSS → Caddy → 127.0.0.1:8080
+    Contêiner dontpad
+    └─ Nginx (80) ─┬─ SPA e arquivos da PWA
+                   └─ API, WS e ?raw → Node.js (127.0.0.1:1234)
+                                          ↓
+    Volume externo dontpad_yjs_data em /usr/src/app/db
+    └─ yjs-data/ + document-locks.json + document-metadata.json
 ```
 
 - Sincronização em tempo real usa **Yjs (CRDT)**, não OT — fonte de verdade de consistência entre clientes.
 - Nome do documento é derivado do path da URL/WS; documentos são criados implicitamente ao acessar uma URL nova.
 - Endpoints administrativos (`/api/documents*`, listagem, rename, delete) exigem header `x-docs-password` (senha mestra, `DOCUMENTS_MASTER_PASSWORD`).
-- Endpoint público `GET /api/public-document-content` (usado pelos modos `?pdf`/`?view`/`?raw` e pelo CLI) não exige senha mestra, mas respeita lock por documento.
+- A SPA e a CLI consultam `GET /api/public-document-content` sem senha mestra, respeitando o bloqueio da nota. Na navegação direta em produção, o Nginx encaminha `?raw` ao backend, que devolve HTML.
 - Documento lockado por senha própria: handshake WS exige `password` na query; senha inválida fecha a conexão com código `4403`.
 - Templates de documentos vivem sob `/_tmpl/` e só são aplicados automaticamente se o documento de destino estiver vazio/novo (`GET /api/document-templates`, público).
 - Senhas de documento nunca são armazenadas em texto puro: hash com `scrypt` + comparação `timingSafeEqual`, salt exclusivo por documento.

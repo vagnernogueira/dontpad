@@ -4,18 +4,42 @@
 
 ## Visão arquitetural
 
-O caminho da URL identifica a nota. O navegador e a [CLI](../cli/README.md) usam o mesmo processo Node.js para consultar documentos por HTTP e sincronizar alterações pelo WebSocket. Cada pacote tem seu próprio `package.json`.
+O caminho da URL identifica a nota. O navegador e a [CLI](../cli/README.md) usam a mesma API HTTP e o mesmo protocolo Yjs por WebSocket. O frontend, o backend e a CLI têm dependências independentes. O [build web](../Dockerfile.dontpad) reúne o frontend compilado e o servidor Node.js em uma imagem. A CLI é distribuída separadamente.
+
+### Produção no VPS
 
 ```mermaid
 flowchart LR
-  Web[Vue 3 e CodeMirror 6] <-->|HTTP e WebSocket| API[Express 5 e ws]
-  CLI[CLI e Commander] <-->|HTTP e WebSocket| API
-  API <--> Y[Yjs]
-  Y <--> DB[(LevelDB)]
-  API --> M[Metadados e bloqueios em JSON]
+  Web[Navegador] <-->|HTTPS e WSS| Caddy
+  CLI[CLI] <-->|HTTPS e WSS| Caddy
+  Caddy <-->|127.0.0.1:8080| Proxy
+  subgraph App["Contêiner dontpad · Podman rootless"]
+    Proxy["Nginx · porta 80"] --> SPA["SPA Vue e arquivos da PWA"]
+    Proxy <-->|HTTP e WS| API["Node.js · Express, ws e Yjs · 127.0.0.1:1234"]
+  end
+  subgraph Volume["Volume externo dontpad_yjs_data · /usr/src/app/db"]
+    DB[("yjs-data/ · LevelDB")]
+    Index["document-locks.json e document-metadata.json"]
+  end
+  API <--> DB
+  API <--> Index
 ```
 
-Em produção uma [imagem Podman](./architecture/deploy-operations.md) reúne Nginx e Node sob supervisord. Nginx serve a SPA e encaminha API, WebSocket e `?raw`. O único escritor monta `dontpad_yjs_data` em `/usr/src/app/db`. A CLI continua independente. A saúde do backend inclui a abertura do banco em modo estrito e responde 503 após uma falha de persistência assíncrona.
+O Caddy termina TLS e preserva o cabeçalho `Host`. Os dois domínios chegam à mesma porta do host. O [Nginx](../frontend/nginx.conf) decide o destino de cada requisição.
+
+| Entrada | Destino |
+| --- | --- |
+| `dontpad.vagnernogueira.com` | Arquivos estáticos e SPA, inclusive `/explorer`, `?view` e `?pdf` |
+| Mesmo domínio com `/api`, upgrade WebSocket ou parâmetro `raw` | Backend, com o caminho e a consulta originais |
+| `dontpadsrv.vagnernogueira.com` | Backend para todos os caminhos. A raiz sem parâmetros retorna 404 |
+
+O [supervisord](../deploy/supervisord.conf) inicia o backend em modo estrito. O [entrypoint](../deploy/entrypoint.sh) aguarda a abertura do banco antes de iniciar o Nginx. O [healthcheck](../deploy/health.sh) do Podman verifica a API e a SPA pelo Nginx. Uma falha assíncrona de persistência faz a API responder 503.
+
+**Um único processo escreve no volume.** A substituição do contêiner reutiliza o LevelDB e os dois índices JSON. Para testar outra revisão em paralelo, use um volume isolado. O [guia de operações](./architecture/deploy-operations.md) descreve a troca de imagem, os testes, o backup e a recuperação.
+
+### Desenvolvimento
+
+Com `make dev-backend` e `make dev-frontend`, o Vite atende em `localhost:3000` e o navegador acessa HTTP e WebSocket diretamente em `localhost:1234`. Os arquivos locais ficam por padrão em `backend/db/`. Na [stack Podman](../docker-compose.yml), a entrada padrão é `127.0.0.1:8080` e a porta 1234 fica dentro do contêiner.
 
 ## Módulos
 
@@ -52,11 +76,14 @@ formatInline(view, '**', '**')
 
 O [Yjs](https://docs.yjs.dev/) usa `y-leveldb` para persistência incremental. Os arquivos locais de bloqueio e metadados limitam o uso de réplicas sem armazenamento compartilhado. As rotas HTTP não têm limitação nativa de requisições e a observabilidade carece de métricas e rastreamento estruturados.
 
-Cada pacote usa ESLint 9 com configuração plana, typescript-eslint 8 e Prettier 3. O backend CommonJS usa `eslint.config.mjs`. O frontend acrescenta `eslint-plugin-vue`. Consulte os scripts de [backend](../backend/package.json), [frontend](../frontend/package.json) e [CLI](../cli/package.json).
+Cada pacote usa ESLint 9 com configuração plana, typescript-eslint 8 e `eslint-config-prettier`. O backend CommonJS usa `eslint.config.mjs`. O frontend acrescenta `eslint-plugin-vue`. O [backend](../backend/package.json) e a [CLI](../cli/package.json) usam Vite 8 com Vitest. O [frontend](../frontend/package.json) mantém Vite 6 para o build da SPA e os testes. Consulte as [restrições de atualização](./architecture/frontend-editor.md#build-do-frontend).
 
 ## 9. Histórico de Ondas e Changelog
 
 ### 9.1 Registro de Ondas
+
+- **Onda 3 — Imagem única**
+  - O deploy web passou a substituir um único contêiner. O estado Yjs, os bloqueios e os metadados permanecem no volume externo. A CLI continua com publicação própria.
 
 - **Onda 1 — MVP colaborativo**
   - Principais alterações arquiteturais: base SPA + API/WS, adoção de Yjs/CodeMirror e persistência em LevelDB.
@@ -64,6 +91,8 @@ Cada pacote usa ESLint 9 com configuração plana, typescript-eslint 8 e Prettie
   - Principais alterações arquiteturais: introdução de `manifest.webmanifest` e `sw.js` com cache conservador do shell estático, registro controlado do service worker no bootstrap e remoção da dependência de Google Fonts via fontes locais versionadas no build.
 
 ### 9.2 Changelog do Documento
+
+- **24/12/2026** — Atualização do diagrama de produção, das rotas por domínio e das diferenças entre desenvolvimento, imagem local e publicação web.
 
 - **Versão 4.0**
   - **Data:** 2026-05-16
