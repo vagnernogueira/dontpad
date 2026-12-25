@@ -1,50 +1,33 @@
 #!/usr/bin/env bash
 #
-# bump-version.sh — Atualiza a versão de um dos releases do monorepo e
-# dispara o workflow correspondente.
+# Atualize os arquivos de versão na branch do PR com --prepare.
+# Após integrar, execute --publish no SHA da main para enviar só a tag.
 #
-# Uso:  scripts/bump-version.sh <app|cli> X.Y.Z
-#
-#   app  — bumpa backend/ e frontend/ juntos (sempre sincronizados), tag
-#          vX.Y.Z, dispara .github/workflows/docker-publish.yml (imagens
-#          dontpad-backend/dontpad-frontend no GHCR).
-#   cli  — bumpa cli/, tag cli-vX.Y.Z, dispara
-#          .github/workflows/cli-release.yml (binários standalone e seus checksums).
-#
-# Passos (nesta ordem):
-#   1. Valida os argumentos (modo + semver X.Y.Z, apenas dígitos).
-#   2. Verifica se a working tree está limpa.
-#   3. Atualiza package.json e package-lock.json dos pacotes do modo.
-#   4. Cria commit com mensagem "chore(release): bump <modo> version to X.Y.Z".
-#   5. Cria tag anotada (vX.Y.Z ou cli-vX.Y.Z).
-#   6. Executa git push --follow-tags.
-#
-# Qualquer falha aborta o script imediatamente (set -euo pipefail).
-#
-# Nota: cli/README.md tem um badge de versão, mas é atualizado pelo próprio
-# cli-release.yml (job update-readme-badge) — este script não mexe nele.
-# backend/frontend não têm um src/version.* separado — a versão do app só
-# importa como metadata de package.json, o build da imagem é tageado pelo
-# metadata-action a partir da tag git.
+#   app  — backend, frontend e versions/dontpad.txt. A tag vX.Y.Z ou
+#          vX.Y.Z-rc.N publica a imagem única pelo delivery.yml.
+#   cli  — binários e checksums pela tag cli-vX.Y.Z em cli-release.yml.
+#          A CLI também aceita a forma antiga em uma única etapa.
 
 set -euo pipefail
 
-# CLI em duas fases: preparar para PR e publicar só o SHA integrado.
 phase=all
-if [[ $# == 3 && $1 == cli && ( $3 == --prepare || $3 == --publish ) ]]; then
+if [[ $# == 3 && ( $3 == --prepare || $3 == --publish ) ]]; then
     phase=$3
-elif [ $# -ne 2 ]; then
-    echo "Erro: uso: $0 <app|cli> X.Y.Z" >&2
+elif [[ $# != 2 || $1 != cli ]]; then
+    echo "Uso: $0 app X.Y.Z[-rc.N] --prepare|--publish" >&2
+    echo "     $0 cli X.Y.Z [--prepare|--publish]" >&2
     exit 1
 fi
 
 MODE="$1"
 NEW_VERSION="$2"
+version_pattern='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
 
 case "$MODE" in
     app)
         PKG_DIRS=(backend frontend)
         TAG="v$NEW_VERSION"
+        version_pattern+='(-rc\.[1-9][0-9]*)?'
         ;;
     cli)
         PKG_DIRS=(cli)
@@ -56,8 +39,8 @@ case "$MODE" in
         ;;
 esac
 
-if ! echo "$NEW_VERSION" | grep -qE '^[0-9]+\.[0-9]+\.[0-9]+$'; then
-    echo "Erro: versao invalida '$NEW_VERSION' — esperado formato X.Y.Z (apenas digitos)" >&2
+if ! [[ $NEW_VERSION =~ ^$version_pattern$ ]]; then
+    echo "Erro: versão inválida para $MODE" >&2
     exit 1
 fi
 
@@ -66,12 +49,13 @@ fi
 # ---------------------------------------------------------------
 STEP="validated"
 
-_changed_files() {
-    for dir in "${PKG_DIRS[@]}"; do
-        echo "$dir/package.json"
-        echo "$dir/package-lock.json"
-    done
-}
+files=()
+for dir in "${PKG_DIRS[@]}"; do
+    files+=("$dir/package.json" "$dir/package-lock.json")
+done
+if [[ "$MODE" == app ]]; then
+    files+=(versions/dontpad.txt)
+fi
 
 _cleanup() {
     local ec=$?
@@ -79,16 +63,13 @@ _cleanup() {
     case "$STEP" in
         files_updated)
             echo "ERRO: falha na etapa de commit apos editar arquivos. Revertendo alteracoes..." >&2
-            git checkout -- $(_changed_files)
-            echo "OK: arquivos restaurados via checkout. Nenhum commit foi criado." >&2
+            git restore --source=HEAD --staged --worktree -- "${files[@]}"
+            echo "Arquivos de versão restaurados. Nenhum commit foi criado." >&2
             ;;
         committed)
             echo "ERRO: falha na etapa de tag apos commit. Revertendo..." >&2
-            if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null 2>&1; then
-                git tag -d "$TAG"
-            fi
             git reset --hard HEAD~1
-            echo "OK: commit desfeito via reset --hard HEAD~1 e tag removida (se existir)." >&2
+            echo "OK: commit desfeito, tags anteriores preservadas." >&2
             ;;
         tagged)
             echo "ERRO: falha no push. Removendo tag local e desfazendo commit..." >&2
@@ -109,13 +90,25 @@ if [[ "$phase" != all ]]; then
     git diff --quiet && git diff --cached --quiet || exit 1
     if [[ "$phase" == --publish ]]; then
         git fetch origin main
-        [[ "$(git rev-parse HEAD)" == "$(git rev-parse FETCH_HEAD)" ]]
+        if [[ "$(git rev-parse HEAD)" != "$(git rev-parse FETCH_HEAD)" ]]; then
+            echo "O commit local precisa corresponder à main remota." >&2
+            exit 1
+        fi
+        if [[ "$MODE" == app && "$(cat versions/dontpad.txt)" != "$NEW_VERSION" ]]; then
+            echo "Versão divergente em versions/dontpad.txt" >&2
+            exit 1
+        fi
         node -e '
-            const lock = require("./cli/package-lock.json")
-            const versions = [lock.version, lock.packages[""].version, require("./cli/package.json").version]
-            if (!versions.every(v => v === process.argv[1])) process.exit(1)
-        ' "$NEW_VERSION"
-        git tag -a "$TAG" -m "chore(release): bump cli version to $NEW_VERSION"
+            for (const dir of process.argv.slice(2)) {
+                const lock = require("./" + dir + "/package-lock.json")
+                const pkg = require("./" + dir + "/package.json")
+                if (![lock.version, lock.packages[""].version, pkg.version].every(v => v === process.argv[1])) {
+                    console.error("Versão divergente em " + dir)
+                    process.exit(1)
+                }
+            }
+        ' "$NEW_VERSION" "${PKG_DIRS[@]}"
+        git tag -a "$TAG" -m "chore(release): bump $MODE version to $NEW_VERSION"
         git push origin "refs/tags/$TAG"
         exit 0
     fi
@@ -130,18 +123,18 @@ fi
 STEP="files_updated"
 
 for dir in "${PKG_DIRS[@]}"; do
-    echo "Atualizando $dir/package.json ..."
-    sed -i 's/"version": "[0-9.]*"/"version": "'"$NEW_VERSION"'"/' "$dir/package.json"
-
-    echo "Atualizando $dir/package-lock.json ..."
-    npm install --package-lock-only --silent --prefix "$dir"
+    echo "Atualizando versão em $dir ..."
+    npm --prefix "$dir" version "$NEW_VERSION" --no-git-tag-version --ignore-scripts
 done
+if [[ "$MODE" == app ]]; then
+    printf '%s\n' "$NEW_VERSION" > versions/dontpad.txt
+fi
 
 # ---------------------------------------------------------------
 # Passo 4 — commit
 # ---------------------------------------------------------------
 COMMIT_MSG="chore(release): bump $MODE version to $NEW_VERSION"
-git add $(_changed_files)
+git add -- "${files[@]}"
 git commit -m "$COMMIT_MSG"
 
 if [[ "$phase" == --prepare ]]; then

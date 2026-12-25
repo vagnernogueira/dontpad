@@ -1,0 +1,5 @@
+# Optional during the transition from the two-container installation.
+services:
+  dontpad:
+    ports:
+      - "127.0.0.1:${DONTPAD_LEGACY_PORT}:8081"

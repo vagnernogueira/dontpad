@@ -62,6 +62,7 @@ export type ListDocumentSummariesOptions = {
 
 export const TEMPLATE_DIRECTORY_PREFIX = '_tmpl/';
 
+const strictStorage = process.env.DONTPAD_STRICT_STORAGE === '1';
 const masterPassword = (process.env.DOCUMENTS_MASTER_PASSWORD || '').trim();
 
 const ensureLockDir = () => {
@@ -71,61 +72,44 @@ const ensureLockDir = () => {
     }
 };
 
-const loadLocks = (): DocumentLocks => {
+const isObject = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isDateString = (value: unknown) => typeof value === 'string' && Number.isFinite(Date.parse(value));
+
+// Development accepts an uninitialized database. A production restart must never
+// silently forget a lock or skip a malformed record, even if other records are valid.
+const loadRecords = <T>(file: string, validate: (record: Record<string, unknown>) => boolean): Record<string, T> => {
+    if (!strictStorage && !fs.existsSync(file)) return {};
     try {
-        if (!fs.existsSync(lockFilePath)) {
-            return {};
-        }
-
-        const raw = fs.readFileSync(lockFilePath, 'utf-8');
-        const parsed = JSON.parse(raw) as unknown;
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-            return {};
-        }
-
-        const entries = Object.entries(parsed as Record<string, unknown>)
-            .filter(([name, value]) => {
-                if (!name || typeof name !== 'string') return false;
-                if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-                const record = value as Partial<DocumentLockRecord>;
-                return typeof record.salt === 'string' && typeof record.passwordHash === 'string';
-            })
-            .map(([name, value]) => [name, value as DocumentLockRecord] as const);
-
-        return Object.fromEntries(entries);
-    } catch (error) {
-        console.error('Failed to read lock file', error);
+        if (strictStorage) fs.accessSync(file, fs.constants.R_OK | fs.constants.W_OK);
+        const data: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'));
+        if (!isObject(data)) throw new Error('Invalid document index');
+        const entries = Object.entries(data).filter(([name, record]) => {
+            const valid = name.length > 0 && isObject(record) && validate(record);
+            if (!valid && strictStorage) throw new Error('Invalid document record');
+            return valid;
+        });
+        return Object.fromEntries(entries) as Record<string, T>;
+    } catch {
+        // JSON.parse errors may include fragments of user data.
+        const message = `Cannot read or validate ${path.basename(file)}`;
+        if (strictStorage) throw new Error(message);
+        console.error(message);
         return {};
     }
 };
 
-const loadMetadata = (): DocumentsMetadata => {
-    try {
-        if (!fs.existsSync(metadataFilePath)) {
-            return {};
-        }
+const loadLocks = () => loadRecords<DocumentLockRecord>(lockFilePath, record =>
+    typeof record.salt === 'string' && typeof record.passwordHash === 'string' &&
+    (!strictStorage || (/^[a-f0-9]{32}$/i.test(record.salt) &&
+        /^[a-f0-9]{128}$/i.test(record.passwordHash) && isDateString(record.updatedAt)))
+);
 
-        const raw = fs.readFileSync(metadataFilePath, 'utf-8');
-        const parsed = JSON.parse(raw) as unknown;
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-            return {};
-        }
-
-        const entries = Object.entries(parsed as Record<string, unknown>)
-            .filter(([name, value]) => {
-                if (!name || typeof name !== 'string') return false;
-                if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
-                const record = value as Partial<DocumentMetadataRecord>;
-                return typeof record.createdAt === 'string' && typeof record.updatedAt === 'string';
-            })
-            .map(([name, value]) => [name, value as DocumentMetadataRecord] as const);
-
-        return Object.fromEntries(entries);
-    } catch (error) {
-        console.error('Failed to read metadata file', error);
-        return {};
-    }
-};
+const loadMetadata = () => loadRecords<DocumentMetadataRecord>(metadataFilePath, record =>
+    typeof record.createdAt === 'string' && typeof record.updatedAt === 'string' &&
+    (!strictStorage || (isDateString(record.createdAt) && isDateString(record.updatedAt)))
+);
 
 const saveLocks = (locks: DocumentLocks) => {
     ensureLockDir();
@@ -146,10 +130,49 @@ const getPersistence = () => {
         return testPersistence;
     }
     if (!persistence) {
-        fs.mkdirSync(dbPath, { recursive: true });
-        persistence = new LeveldbPersistence(dbPath) as SyncPersistence;
+        if (!strictStorage) fs.mkdirSync(dbPath, { recursive: true });
+        persistence = new LeveldbPersistence(dbPath, {
+            levelOptions: { createIfMissing: !strictStorage }
+        }) as SyncPersistence;
     }
     return persistence;
+};
+
+export const initializeStorage = async () => {
+    if (!strictStorage) return;
+    if (!masterPassword) throw new Error('DOCUMENTS_MASTER_PASSWORD is required');
+    fs.accessSync(dbPath, fs.constants.R_OK | fs.constants.W_OK | fs.constants.X_OK);
+    fs.accessSync(path.join(dbPath, 'CURRENT'), fs.constants.R_OK);
+    // y-leveldb 0.2.0 resolves a failed transaction with null instead of rejecting.
+    const names = await getPersistence().getAllDocNames();
+    if (!Array.isArray(names)) throw new Error('Cannot open the existing LevelDB');
+};
+
+const storeUpdate = async (name: string, update: Uint8Array) => {
+    const clock = await getPersistence().storeUpdate(name, update);
+    if (clock === null) throw new Error('LevelDB update failed');
+};
+
+// Yjs emits updates synchronously. Keep their promises until the write completes,
+// including writes for documents whose last client has already disconnected.
+const pendingWrites = new Set<Promise<void>>();
+let writeFailed = false;
+
+const enqueueUpdate = (name: string, update: Uint8Array) => {
+    const write = storeUpdate(name, update).catch(() => {
+        writeFailed = true;
+        console.error('Failed to persist a Yjs update');
+    }).finally(() => pendingWrites.delete(write));
+    pendingWrites.add(write);
+};
+
+export const storageHealthy = () => !writeFailed;
+
+export const closeStorage = async () => {
+    await Promise.all(pendingWrites);
+    await persistence?.destroy();
+    persistence = null;
+    if (writeFailed) throw new Error('One or more Yjs updates failed');
 };
 
 export const normalizeDocName = (value: string) => {
@@ -286,15 +309,9 @@ const removeOpenSessions = (docName: string) => {
 
 const clearDocumentFromPersistence = async (docName: string) => {
     const currentPersistence = getPersistence();
-    if (typeof currentPersistence.clearDocument === 'function') {
-        await currentPersistence.clearDocument(docName);
-        return;
-    }
-    if (typeof currentPersistence.clearDoc === 'function') {
-        await currentPersistence.clearDoc(docName);
-        return;
-    }
-    throw new Error('clear_document_not_supported');
+    const clear = currentPersistence.clearDocument ?? currentPersistence.clearDoc;
+    if (typeof clear !== 'function') throw new Error('clear_document_not_supported');
+    if (await clear.call(currentPersistence, docName) === null) throw new Error('LevelDB clear failed');
 };
 
 const canUseMasterPassword = (password: string) => {
@@ -356,7 +373,7 @@ const writeDocumentContent = async (docName: string, content: string, timestamp 
         }
     });
 
-    await getPersistence().storeUpdate(normalized, Y.encodeStateAsUpdate(ydoc));
+    await storeUpdate(normalized, Y.encodeStateAsUpdate(ydoc));
     ensureDocumentMetadata(normalized, timestamp);
     touchDocumentUpdatedAt(normalized, timestamp);
 };
@@ -510,21 +527,19 @@ export const removeDocumentPassword = (docName: string) => {
     saveLocks(documentLocks);
 };
 
-const moveDocumentPassword = (fromDocName: string, toDocName: string) => {
+const copyDocumentPassword = (fromDocName: string, toDocName: string) => {
     const source = normalizeDocName(fromDocName);
     const target = normalizeDocName(toDocName);
     if (!documentLocks[source]) {
         return;
     }
 
-    const nextLocks = { ...documentLocks };
-    nextLocks[target] = {
-        ...nextLocks[source],
-        updatedAt: new Date().toISOString()
+    const nextLocks = {
+        ...documentLocks,
+        [target]: { ...documentLocks[source], updatedAt: new Date().toISOString() }
     };
-    delete nextLocks[source];
+    saveLocks(nextLocks);
     documentLocks = nextLocks;
-    saveLocks(documentLocks);
 };
 
 export const renameDocument = async (fromDocName: string, toDocName: string): Promise<{ ok: true } | { ok: false; error: string }> => {
@@ -551,10 +566,12 @@ export const renameDocument = async (fromDocName: string, toDocName: string): Pr
 
     const sourceDoc = await getPersistence().getYDoc(from);
     const fullState = Y.encodeStateAsUpdate(sourceDoc);
-    await getPersistence().storeUpdate(to, fullState);
+    // Either name may remain readable after a partial write or clear.
+    copyDocumentPassword(from, to);
+    await storeUpdate(to, fullState);
     await clearDocumentFromPersistence(from);
 
-    moveDocumentPassword(from, to);
+    removeDocumentPassword(from);
     moveDocumentMetadata(from, to);
     moveOpenSessions(from, to);
 
@@ -604,6 +621,7 @@ export const __resetTestState = () => {
     documentLocks = {};
     documentsMetadata = {};
     activeDocumentSessions.clear();
+    writeFailed = false;
     initialReads.clear();
     persistence = null;
     yWebsocketUtils = null;
@@ -638,14 +656,13 @@ const yWebsocketPersistenceAdapter: YWebsocketPersistenceAdapter = {
         const stored = initialReads.get(docName)?.stored;
         initialReads.delete(docName);
         if (!stored) throw new Error('Missing initial document state');
-        const persistence = getPersistence();
         const newUpdates = Y.encodeStateAsUpdate(ydoc);
         Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(stored));
-        persistence.storeUpdate(docName, newUpdates);
+        enqueueUpdate(docName, newUpdates);
         ensureDocumentMetadata(docName);
 
         ydoc.on('update', (update: Uint8Array) => {
-            persistence.storeUpdate(docName, update);
+            enqueueUpdate(docName, update);
             touchDocumentUpdatedAt(docName);
         });
     },

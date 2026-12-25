@@ -30,6 +30,12 @@ O nodemon 3.1.14 pede minimatch ^10.2.1. A exceção npm para esse caminho usa 1
 - `server.ts` expõe rotas REST e delega sync/auth WS para `sync.ts`;
 - `sync.ts` integra `y-websocket` e `y-leveldb`.
 
+### Inicialização e parada em produção
+
+Na imagem, o supervisor executa `node dist/server.js` com `HOST=127.0.0.1`, `PORT=1234` e `DONTPAD_STRICT_STORAGE=1`. Antes de escutar, o servidor exige uma senha mestra, ambos os índices JSON íntegros e graváveis, o arquivo CURRENT e acesso ao LevelDB existente com criação desativada. O Nginx aguarda a API. Uma falha assíncrona de gravação Yjs faz `GET /api/health` devolver HTTP 503 e `{"status":"error"}`. Investigue o banco antes de reiniciar. O retorno saudável continua HTTP 200 e `{"status":"ok"}`.
+
+Em SIGTERM ou SIGINT, o processo deixa de aceitar conexões, aguarda as salas em abertura e encerra os sockets. Aguarda as mutações HTTP e atualizações Yjs em curso antes de fechar o banco. Para backup consistente, confirme a parada do escritor conforme [operações](./deploy-operations.md).
+
 ## Responsabilidades por módulo
 
 ### `server.ts`

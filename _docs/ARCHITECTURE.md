@@ -15,6 +15,8 @@ flowchart LR
   API --> M[Metadados e bloqueios em JSON]
 ```
 
+Em produção uma [imagem Podman](./architecture/deploy-operations.md) reúne Nginx e Node sob supervisord. Nginx serve a SPA e encaminha API, WebSocket e `?raw`. O único escritor monta `dontpad_yjs_data` em `/usr/src/app/db`. A CLI continua independente. A saúde do backend inclui a abertura do banco em modo estrito e responde 503 após uma falha de persistência assíncrona.
+
 ## Módulos
 
 | Quando a dúvida envolve | Guia | Ponto de entrada |

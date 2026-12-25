@@ -15,16 +15,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # Delivery já executa make check para backend e frontend no Node do contrato.
         package: [backend, frontend, cli]
-        node: ['26.15.1', '24']
+        node: ['24']
+        include:
+          - package: cli
+            node: project
     defaults:
       run:
         working-directory: ${{ matrix.package }}
     steps:
       - uses: actions/checkout@v7
+      - id: runtime
+        if: matrix.node == 'project'
+        run: |
+          version=$(jq -er '.nodeVersion' "$GITHUB_WORKSPACE/delivery.json")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         with:
-          node-version: ${{ matrix.node }}
+          node-version: ${{ steps.runtime.outputs.version || matrix.node }}
           cache: npm
           cache-dependency-path: ${{ matrix.package }}/package-lock.json
       - run: npm ci --no-audit

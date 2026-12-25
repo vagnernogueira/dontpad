@@ -7,6 +7,9 @@ import {
     __setTestPersistence,
     renameDocument,
     deleteDocument,
+    isDocumentLocked,
+    setDocumentPassword,
+    verifyDocumentPassword,
     listDocumentNames
 } from '../../sync';
 import fs from 'fs';
@@ -86,12 +89,23 @@ describe('renameDocument', () => {
 
     it('successfully renames document and moves Yjs state', async () => {
         mockPersistence.getAllDocNames = vi.fn().mockResolvedValue(['source-doc']);
+        setDocumentPassword('source-doc', 'test');
 
         const result = await renameDocument('source-doc', 'target-doc');
 
         expect(result).toEqual({ ok: true });
         expect(mockPersistence.storeUpdate).toHaveBeenCalledWith('target-doc', expect.any(Uint8Array));
         expect(mockPersistence.clearDocument).toHaveBeenCalledWith('source-doc');
+        expect(isDocumentLocked('source-doc')).toBe(false);
+        expect(isDocumentLocked('target-doc')).toBe(true);
+        expect(verifyDocumentPassword('target-doc', 'test')).toBe(true);
+    });
+
+    it('keeps the source if y-leveldb returns null on a failed write', async () => {
+        mockPersistence.storeUpdate.mockResolvedValueOnce(null);
+
+        await expect(renameDocument('source-doc', 'target-doc')).rejects.toThrow('LevelDB update failed');
+        expect(mockPersistence.clearDocument).not.toHaveBeenCalled();
     });
 
     it('normalizes document names before renaming', async () => {
@@ -102,6 +116,32 @@ describe('renameDocument', () => {
 
         expect(result).toEqual({ ok: true });
     });
+});
+
+it.each([
+    ['clearDocument', 'null'], ['clearDocument', 'reject'],
+    ['clearDoc', 'null'], ['clearDoc', 'reject']
+])('keeps both locks across a failed rename and delete (%s, %s)', async (method, failure) => {
+    const paths = { lockFilePath: path.join(tempDir, `${method}-${failure}.json`) };
+    __setTestStoragePaths(paths);
+    __resetTestState();
+    const store = createMockPersistence(['source']);
+    const clear = failure === 'null' ? vi.fn().mockResolvedValue(null) : vi.fn().mockRejectedValue(new Error('I/O'));
+    __setTestPersistence({ ...store, clearDocument: undefined, [method]: clear });
+    setDocumentPassword('source', 'test');
+
+    const message = failure === 'null' ? 'LevelDB clear failed' : 'I/O';
+    await expect(renameDocument('source', 'target')).rejects.toThrow(message);
+    expect(store.docs.has('target')).toBe(true);
+    await expect(deleteDocument('source')).rejects.toThrow(message);
+    expect(clear).toHaveBeenCalledTimes(2);
+    __setTestStoragePaths(paths);
+    for (const name of ['source', 'target']) {
+        expect(isDocumentLocked(name)).toBe(true);
+        expect(verifyDocumentPassword(name, 'test')).toBe(true);
+    }
+    __clearTestPersistence();
+    __resetTestState();
 });
 
 describe('deleteDocument', () => {

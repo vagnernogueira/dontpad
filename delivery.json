@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "nodeVersion": "26.15.1",
+  "nodeUpdates": "minor",
+  "branch": "main",
+  "components": [
+    {
+      "id": "dontpad",
+      "profile": "web",
+      "tagPrefix": "v",
+      "outputs": ["dontpad"],
+      "imageLayout": "root"
+    }
+  ]
+}
