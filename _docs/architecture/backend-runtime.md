@@ -20,9 +20,16 @@ O nodemon 3.1.14 pede minimatch ^10.2.1. A exceção npm para esse caminho usa 1
 
 - `backend/src/server.ts`
 - `backend/src/sync.ts`
-- `backend/db/document-locks.json`
-- `backend/db/document-metadata.json`
-- `backend/db/yjs-data/`
+
+### Dados persistentes
+
+O [código de persistência](../../backend/src/sync.ts) resolve os caminhos abaixo a partir de `backend/db/` em desenvolvimento. Na imagem, o [entrypoint](../../deploy/entrypoint.sh) fixa os três caminhos no volume externo montado em `/usr/src/app/db`.
+
+| Caminho relativo | Variável | Conteúdo |
+| --- | --- | --- |
+| `yjs-data/` | `YJS_DB_PATH` | Estado e atualizações Yjs em LevelDB |
+| `document-locks.json` | `DOCUMENT_LOCKS_FILE` | Bloqueios por documento |
+| `document-metadata.json` | `DOCUMENT_METADATA_FILE` | Metadados dos documentos |
 
 ## Arquitetura de execução
 
@@ -93,7 +100,7 @@ Endpoints de lock/acesso:
 
 ## Contrato WebSocket
 
-- Frontend conecta no endpoint base de `VITE_BACKEND_WS_URL`;
+- O [frontend](../../frontend/src/services/config.ts) usa a origem da página com `/api` em produção, salvo se o build definir `VITE_BACKEND_WS_URL`. Em desenvolvimento, usa `ws://localhost:1234`.
 - Nome do documento é derivado do path;
 - Para documento lockado, handshake exige `password` na query;
 - Handshake pode receber `template` na query para solicitar cópia inicial de conteúdo;

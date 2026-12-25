@@ -33,7 +33,6 @@ Consolida decisões e práticas de segurança aplicáveis ao editor colaborativo
 ## Senha mestre
 
 - A imagem de produção exige `DOCUMENTS_MASTER_PASSWORD` em execução. Em desenvolvimento sem esse valor, as rotas administrativas ficam abertas.
-- Nginx desativa o log de acesso para evitar gravar senhas enviadas na query. Aplique a mesma cautela no proxy externo.
 - A senha mestra protege as operações administrativas em `/api/documents*` e permite acesso administrativo em fluxos de bloqueio.
 
 ## WebSocket protegido
@@ -51,10 +50,14 @@ Consolida decisões e práticas de segurança aplicáveis ao editor colaborativo
 
 ## Acesso parametrizado por URL
 
-- modos `pdf`, `view` e `raw` usam endpoint de leitura pública do conteúdo (`/api/public-document-content`);
-- esse endpoint não usa senha mestra, mas respeita lock por documento;
-- documento travado exige senha válida do próprio documento (`password` na query);
-- senha inválida retorna `403` com `invalid_password`.
+Os dois caminhos de leitura pública respeitam o bloqueio da nota. Uma nota protegida exige a senha do documento.
+
+| Caminho | Resposta com acesso permitido | Senha ausente ou inválida |
+| --- | --- | --- |
+| SPA em `?view`, `?pdf` ou `?raw` quando tratado pelo cliente | `GET /api/public-document-content` devolve JSON | HTTP 403 com `invalid_password` em JSON |
+| Navegação direta em `/<nota>?raw` pelo [Nginx](../../frontend/nginx.conf) | O [backend](../../backend/src/server.ts) devolve HTML mínimo com o conteúdo escapado em `<pre>` | HTTP 403 em HTML |
+
+A consulta pode transportar `password` no acesso à nota e na abertura do WebSocket. Evite registrar URLs completas em proxies e ferramentas de diagnóstico. O Nginx da imagem desativa o log de acesso.
 
 ## Rendering e XSS
 

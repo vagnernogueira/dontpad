@@ -10,12 +10,14 @@ O [Compose](../../docker-compose.yml) exige o volume externo `dontpad_yjs_data` 
 
 ## Build e operação local
 
-Use GNU Make, Git, Bash, jq e Podman. Para a operação da stack use também podman-compose, Python 3, python-dotenv e PyYAML para o manifesto de reversão. Os alvos de teste e build local usam o Node do contrato, npm e os pacotes web instalados conforme o [README](../../README.md). O frontend usa `npm ci --legacy-peer-deps` no build da imagem e o pacote local de compatibilidade em `frontend/vendor`.
+Use GNU Make, Git, Bash, jq e Podman. A operação da stack também requer podman-compose, Python 3 e python-dotenv. A reversão para a stack antiga lê o manifesto com PyYAML. Instale os pacotes web conforme o [README](../../README.md). Use a versão de Node indicada em [delivery.json](../../delivery.json) para reproduzir a validação web.
 
-- `make dev` inicia os dois processos de desenvolvimento. `make dev-backend` e `make dev-frontend` continuam disponíveis.
+- `make dev` inicia os dois processos de desenvolvimento. `make dev-backend` e `make dev-frontend` permitem executá-los separadamente.
 - `make check` verifica versões, lint, testes e builds. `make build` acrescenta a imagem e `make test-image`. Use `make build-local` para empacotar separadamente.
 - A imagem local padrão é `localhost/dontpad:<sha-curto>`. Para identificação precisa use um checkout limpo e confirme a revisão OCI e o ID. O formato Docker no Podman preserva o HEALTHCHECK.
 - `make test-image IMAGE=...` cria um volume aleatório, sem rede externa, testa a aplicação antes e depois de um reinício e remove apenas os recursos do ensaio. `backend/scripts/check-leveldb-compat.sh "$ANTIGA" "$NOVA"` alterna as imagens sobre outra base descartável. Rode ambos antes de trocar o runtime. A extensão nativa `classic-level` precisa ser compatível com musl e a arquitetura de destino.
+
+O [Dockerfile](../../Dockerfile.dontpad) separa a compilação da SPA, a compilação do servidor e a instalação das dependências de produção com `npm ci --omit=dev`. O build da SPA inclui o pacote local em `frontend/vendor` e usa `--legacy-peer-deps`. Valide também com `npm ci` sem essa opção, como faz o [workflow de PR](../../.github/workflows/pr.yml), para detectar incompatibilidades de plugins.
 
 ### Instalação nova
 
@@ -30,12 +32,38 @@ make status
 
 Em uma instalação existente, omita `init-data`. Esse alvo exige uma imagem local e falha se o nome de volume já existir. Para testar o Compose em paralelo, defina juntos `DONTPAD_NAME`, `DONTPAD_VOLUME`, `DONTPAD_PORT` e uma credencial de teste. Repita os mesmos parâmetros em todos os comandos.
 
-### Troca de revisão
+### Troca de revisão com dados existentes
 
-- Registre `make status` e guarde a referência anterior. Para uma imagem local testada, execute `make run-local IMAGE=localhost/dontpad:<sha>`. Este alvo opera sem pull.
+Registre `make status` e guarde a referência anterior. Confirme o backup e a disponibilidade da imagem de reversão. O [script de deploy](../../scripts/stack.py) serializa as trocas e verifica o volume, a presença da senha, a imagem e os demais usuários do volume antes de parar o contêiner atual.
+
+Para instalar um build local, execute os comandos abaixo na raiz de um checkout limpo, após instalar as dependências. O alvo `run-local` usa a imagem local sem fazer pull. Confira se a revisão impressa por `make status` coincide com `git rev-parse HEAD`.
+
+```bash
+make build
+make run-local IMAGE="localhost/dontpad:$(git rev-parse --short HEAD)"
+make status
+```
+
 - Para uma versão única já publicada, execute `make run VERSION=X.Y.Z` ou `make run VERSION=sha256:<digest>`. A versão é explícita. As imagens separadas publicadas até v1.1.4 servem apenas para reversão da transição.
 - `make status` confere ID, revisão, portas, montagem, exclusividade, API e SPA. Repetir a ativação com a mesma configuração e imagem preserva o contêiner. `make stop` aguarda o encerramento e remove apenas o contêiner.
 - Em caso de falha, interrompa o tráfego e reative a imagem anterior pelo mesmo alvo com a referência registrada. Preserve o volume atual para manter as gravações mais recentes.
+
+### Saúde e agendamento
+
+`make status` consulta o estado atual. O [healthcheck da imagem](../../deploy/health.sh) passa pelo Nginx e verifica se `/api/health` devolve `{"status":"ok"}` e se a raiz contém o elemento `app`. O intervalo é de 30 segundos, com timeout de 5 segundos, carência inicial de 10 segundos e três tentativas. Se a persistência falhar, investigue o HTTP 503 e os [logs do backend](./backend-runtime.md#inicialização-e-parada-em-produção) antes de reiniciar.
+
+No VPS com Podman rootless e systemd, confira o agendamento na conta que iniciou o serviço. O nome da unidade acompanha o ID completo do contêiner e muda a cada recriação.
+
+```bash
+id=$(podman inspect --format '{{.Id}}' dontpad)
+systemctl --user show "$id.timer" -p ActiveState -p LastTriggerUSec
+systemctl --user show "$id.service" -p ExecMainStatus -p Result
+podman inspect --format '{{.State.Health.Status}}' dontpad
+```
+
+Repita a consulta depois de um intervalo. Confirme que o horário avançou, o serviço terminou com código zero e a saúde está em `healthy`. A execução manual do healthcheck por si só não comprova o agendamento.
+
+Se o timer faltar, confira o journal do usuário e a conectividade de `$XDG_RUNTIME_DIR/systemd/private`. No incidente de 24/12/2026, o D-Bus respondia, mas o socket privado recusava conexões. A recuperação do gerenciador de usuário com `systemctl --user daemon-reexec` restabeleceu o socket. Após corrigir o gerenciador, recrie o contêiner com `make stop` e o alvo de ativação da mesma imagem se o timer continuar ausente. No VPS, execute `systemd-analyze` pelo PATH para usar o isolamento de runtime instalado pela automação do host. O serviço depende apenas do timer nativo do Podman.
 
 ## Proxy e compatibilidade
 
@@ -47,7 +75,7 @@ dontpad.vagnernogueira.com, dontpadsrv.vagnernogueira.com {
 }
 ```
 
-Durante a transição, execute `make run-local IMAGE=... DONTPAD_LEGACY_PORT=1234` e repita esse parâmetro no status. O [arquivo complementar](../../deploy/legacy-port.yml) liga a porta 1234 do host à 8081 do Nginx. Atualize o proxy somente após validar os dois caminhos. Retire essa publicação ativando a mesma imagem sem o parâmetro depois de confirmar a configuração persistente do Caddy e a ausência de clientes locais nessa porta.
+A instalação atual publica apenas `127.0.0.1:8080`. A porta `1234` do host só é necessária durante a migração de um proxy antigo. Nesse caso, use `make run-local IMAGE=... DONTPAD_LEGACY_PORT=1234`. O [arquivo complementar](../../deploy/legacy-port.yml) encaminha essa porta à 8081 do Nginx. Atualize o proxy após validar os dois caminhos. Retire a publicação complementar ativando a mesma imagem sem o parâmetro depois de confirmar a configuração persistente do Caddy e a ausência de clientes locais nessa porta.
 
 O frontend usa [mesma origem](../../frontend/src/services/config.ts) por padrão. HTTP recebe o domínio sem `/api` e WebSocket recebe `/api`. Se necessário, passe `VITE_BACKEND_HTTP_URL` e `VITE_BACKEND_WS_URL` no ambiente do build. O Dockerfile também aceita os argumentos `VITE_API_URL` e `VITE_WS_URL` do workflow compartilhado. A configuração do contêiner em execução não altera o JavaScript já compilado.
 

@@ -47,13 +47,13 @@ dontpad get equipe/pauta-demo
 
 ## Guia de Onboarding para desenvolvedores
 
-Use Node.js 26.15.1 ou 24, npm e GNU Make. Para gerar a imagem única, instale também Podman e jq. Os três pacotes têm dependências independentes.
+Use o Node.js de [delivery.json](./delivery.json) ou a linha 24, npm e GNU Make. Para gerar a imagem única, instale também Podman e jq. Os três pacotes têm dependências independentes.
 
 ```bash
 git clone https://github.com/vagnernogueira/dontpad.git
 cd dontpad
 npm --prefix backend ci
-npm --prefix frontend ci --legacy-peer-deps
+npm --prefix frontend ci
 ```
 
 Na raiz, execute cada comando em um terminal. Para testar o Explorer, defina `DOCUMENTS_MASTER_PASSWORD` no ambiente do primeiro terminal antes de iniciar o backend.
@@ -73,7 +73,18 @@ npm --prefix backend run build
 npm --prefix frontend run build
 ```
 
-`make install` executa `npm install` nos dois pacotes web. `make build` valida a aplicação, monta a imagem local de Nginx e Node e testa sua persistência em um volume descartável. Para configurar a senha mestra, usar o volume externo ou restaurar uma instalação, veja [Deploy e operações](./_docs/architecture/deploy-operations.md). A CLI tem [build e testes próprios](./cli/README.md#build-e-execução-a-partir-do-código-fonte).
+`make check` reúne as verificações de versão, lint, testes e builds dos dois pacotes web. A CLI tem [build e testes próprios](./cli/README.md#build-e-execução-a-partir-do-código-fonte).
+
+### Imagem única com Podman
+
+`make build` executa `make check`, monta `localhost/dontpad:<sha-curto>` e testa a aplicação antes e depois de um reinício em um volume descartável. A imagem reúne a SPA, o Nginx e o servidor Node.js.
+
+O serviço atende em `http://127.0.0.1:8080`. O volume externo `dontpad_yjs_data` guarda as notas, os bloqueios e os metadados. Em uma instalação existente, mantenha o volume e a senha mestra. Reserve `make init-data` para uma instalação nova.
+
+- [Instalar pela primeira vez](./_docs/architecture/deploy-operations.md#instalação-nova)
+- [Trocar a imagem mantendo os dados](./_docs/architecture/deploy-operations.md#troca-de-revisão-com-dados-existentes)
+- [Verificar a saúde e o agendamento do Podman](./_docs/architecture/deploy-operations.md#saúde-e-agendamento)
+- [Fazer backup e restaurar em volume separado](./_docs/architecture/deploy-operations.md#backup-recuperação-e-primeira-migração)
 
 ## Documentação Adicional
 

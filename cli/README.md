@@ -78,12 +78,7 @@ npm run build
 npm start -- --help
 ```
 
-Para desenvolvimento sem build prévio:
-
-```bash
-cd cli
-npm run dev -- --help
-```
+Durante o desenvolvimento, deixe `npm run dev` em um terminal para recompilar a cada alteração. Em outro terminal na pasta `cli/`, use `npm start -- --help` para executar o bundle.
 
 ### Binários standalone (build local)
 
@@ -220,7 +215,9 @@ somente esse executável.
 
 ## Contratos reutilizados
 
-Sem criar endpoints novos, o CLI reutiliza:
+Use a origem pública da aplicação como `--base-url`, sem acrescentar `/api`. A [imagem única](../_docs/ARCHITECTURE.md#produção-no-vps) recebe HTTP e WebSocket pela mesma porta do Nginx. Ao executar a CLI no host do Podman, use `http://127.0.0.1:8080`. Com `make dev-backend`, use `http://localhost:1234`.
+
+A CLI reutiliza os contratos do editor.
 
 - `GET /api/document-content`
 - `GET /api/public-document-content`
@@ -228,13 +225,21 @@ Sem criar endpoints novos, o CLI reutiliza:
 
 ## Validação recomendada
 
-Para evitar poluir a configuração real do usuário, use `XDG_CONFIG_HOME` temporário:
+Execute os comandos em uma sessão com `XDG_CONFIG_HOME` isolado. O exemplo pressupõe o backend de desenvolvimento em execução.
 
 ```bash
-cd cli
-export XDG_CONFIG_HOME="$(mktemp -d)"
-npm run dev -- config set --base-url http://localhost:1234
-npm run dev -- --help
-npm run test
-npm run lint
+(
+  set -eu
+  cd cli
+  mkdir -p "$HOME/tmp"
+  work=$(mktemp -d "$HOME/tmp/dontpad-cli.XXXXXXXX")
+  trap 'rm -r -- "$work"' EXIT
+  export XDG_CONFIG_HOME="$work/config" TMPDIR="$work"
+  npm ci
+  npm run lint
+  npm test
+  npm run build
+  npm start -- config set --base-url http://localhost:1234
+  npm start -- --help
+)
 ```
