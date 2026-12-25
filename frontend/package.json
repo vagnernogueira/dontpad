@@ -78,7 +78,7 @@
         "@vitejs/plugin-vue": "^5.0.4",
         "@vitest/coverage-v8": "^4.1.12",
         "eslint": "^9.0.0",
-        "eslint-config-prettier": "^9.0.0",
+        "eslint-config-prettier": "^10.2.0",
         "eslint-plugin-vue": "^9.0.0",
         "globals": "^15.0.0",
         "jsdom": "^26.1.0",
