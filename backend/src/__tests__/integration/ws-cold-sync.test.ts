@@ -9,8 +9,52 @@ import WebSocket, { WebSocketServer } from 'ws';
 import { WebsocketProvider } from 'y-websocket';
 import * as Y from 'yjs';
 import setupWSConnection, {
-    __clearTestPersistence, __resetTestState, __setTestPersistence, __setTestStoragePaths
+    __clearTestPersistence, __resetTestState, __setTestPersistence, __setTestStoragePaths, closeStorage, storageHealthy
 } from '../../sync';
+
+it('waits for a pending write after disconnect and reports a late failure', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'dontpad-drain-'));
+    __resetTestState();
+    __setTestStoragePaths({ lockFilePath: join(dir, 'locks.json'), metadataFilePath: join(dir, 'meta.json') });
+    const write = Promise.withResolvers<null>();
+    const stored = new Y.Doc();
+    __setTestPersistence({
+        getYDoc: async () => stored,
+        storeUpdate: () => write.promise
+    } as unknown as Parameters<typeof __setTestPersistence>[0]);
+    const server = new WebSocketServer({ port: 0, host: '127.0.0.1' });
+    server.on('connection', (socket, req) => void setupWSConnection(socket, req));
+    await once(server, 'listening');
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('missing test address');
+    const client = new WebSocket(`ws://127.0.0.1:${address.port}/api/drain`);
+    try {
+        await once(client, 'message');
+        client.close();
+        await new Promise<void>(resolve => server.close(() => resolve()));
+        const completed = vi.fn();
+        const closed = closeStorage().finally(completed);
+        await delay(0);
+        expect(completed).not.toHaveBeenCalled();
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        try {
+            write.resolve(null); // y-leveldb reports failed transactions with null
+            await expect(closed).rejects.toThrow('Yjs updates failed');
+            expect(storageHealthy()).toBe(false);
+            expect(log).toHaveBeenCalledWith('Failed to persist a Yjs update');
+        } finally {
+            log.mockRestore();
+        }
+    } finally {
+        write.resolve(null);
+        client.terminate();
+        server.close();
+        stored.destroy();
+        __clearTestPersistence();
+        __resetTestState();
+        rmSync(dir, { recursive: true, force: true });
+    }
+});
 
 it('includes stored text in the first sync for both clients opening a cold document', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'dontpad-cold-'));

@@ -1,48 +1,18 @@
-version: '3.8'
-
 services:
-  backend:
-    # Puxa a imagem publicada no GHCR (ver .github/workflows/docker-publish.yml).
-    # Para testar um build local em vez do registry, comente a linha `image:`
-    # abaixo e descomente o bloco `build:`.
-    image: ghcr.io/vagnernogueira/dontpad-backend:latest
-    # build:
-    #   context: ./backend
-    container_name: dontpad_backend
+  dontpad:
+    image: ${DONTPAD_IMAGE:-localhost/dontpad:unconfigured}
+    pull_policy: never
+    container_name: ${DONTPAD_NAME:-dontpad}
     ports:
-      - "127.0.0.1:1234:1234"
+      - "127.0.0.1:${DONTPAD_PORT:-8080}:80"
     volumes:
-      - yjs_data:/usr/src/app/db
-    restart: always
+      - yjs_data:/usr/src/app/db:rw
     environment:
-      - PORT=1234
-      - DOCUMENTS_MASTER_PASSWORD=${DOCUMENTS_MASTER_PASSWORD}
-    networks:
-      - dontpad_net
-
-  frontend:
-    # Puxa a imagem publicada no GHCR (ver .github/workflows/docker-publish.yml).
-    # As URLs do backend (VITE_BACKEND_HTTP_URL/WS_URL) já vêm compiladas nessa
-    # imagem em build-time (Opção A do ticket #4) — não são configuráveis aqui.
-    # Para testar um build local com URLs diferentes, comente `image:` abaixo e
-    # descomente o bloco `build:` (os args voltam a valer nesse caso).
-    image: ghcr.io/vagnernogueira/dontpad-frontend:latest
-    # build:
-    #   context: ./frontend
-    #   args:
-    #     VITE_BACKEND_HTTP_URL: ${VITE_BACKEND_HTTP_URL:-}
-    #     VITE_BACKEND_WS_URL: ${VITE_BACKEND_WS_URL:-}
-    container_name: dontpad_frontend
-    ports:
-      - "127.0.0.1:8080:80"
-    depends_on:
-      - backend
+      - DOCUMENTS_MASTER_PASSWORD
     restart: always
-    networks:
-      - dontpad_net
+    stop_grace_period: 35s
 
 volumes:
   yjs_data:
-
-networks:
-  dontpad_net:
+    external: true
+    name: ${DONTPAD_VOLUME:-dontpad_yjs_data}

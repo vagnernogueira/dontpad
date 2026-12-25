@@ -28,7 +28,8 @@ cd cli && npm install   # cli/ é instalado à parte
 ```bash
 make help    # lista os alvos disponíveis e seus parâmetros
 make test    # roda os testes de backend/ e frontend/
-make build   # roda os testes, builda a imagem do backend e a do frontend (podman)
+make check   # lint, testes e build dos pacotes web
+make build   # valida, empacota e testa a imagem única no Podman
 ```
 
 ### Rodar em desenvolvimento
@@ -41,11 +42,15 @@ make dev-frontend   # frontend/: vite --port 3000
 ### Stack conteinerizada (Podman)
 
 ```bash
-make run    # podman-compose up -d
-make stop   # podman-compose down
+make run VERSION=sha256:...     # digest publicado da imagem única
+make run-local IMAGE=localhost/dontpad:$(git rev-parse --short HEAD)  # imagem local já testada
+make status
+make stop                       # preserva o volume
 ```
 
-### Lint e formatação (não têm alvo no Makefile — rodar por pacote)
+O único escritor usa o volume externo `dontpad_yjs_data` em `/usr/src/app/db`. Para migração e recuperação, siga [Deploy e operações](_docs/architecture/deploy-operations.md). Reserve `make init-data` para instalação nova. A publicação web `v*` é independente da CLI `cli-v*`.
+
+### Lint e formatação por pacote
 
 ```bash
 cd backend && npm run lint      # ou lint:fix / format
@@ -151,3 +156,23 @@ ESLint v9 (flat config) + typescript-eslint v8 + Prettier v3 em todos os pacotes
 - Lock metadata local em JSON não é ideal em cenário multi-réplica sem storage compartilhado.
 - Sem rate limiting nativo nas rotas HTTP.
 - Sem edição colaborativa offline completa — documentos, auth e estado em tempo real dependem de rede.
+
+
+- delivery-exception validate - A matriz legada de PR mantém a compatibilidade com Node 24 e o teste dos binários da CLI.
+
+<!-- project-delivery:begin sha256=7b1c948e00f81007279819dfe6a2f8febb61e4731cf6eb5b32e9ad67b77d0369 -->
+## Entrega por tag
+
+Antes de mudar testes, build ou entrega, confira delivery.json e Makefile. Use [project-delivery](https://github.com/vagnernogueira/agent-skills/tree/main/skills/project-delivery) para atualizar o contrato e [ci-workflows](https://github.com/vagnernogueira/ci-workflows) para conferir o schema e os workflows reutilizáveis.
+
+- Mantenha skills próprias no catálogo agent-skills com gerenciar-skills e skillctl. Preserve a separação entre a distribuição do produto e a instalação de skills nos clientes.
+
+- Quando usar Node.js, defina `nodeVersion` exato em delivery.json e use essa versão na CI e no desenvolvimento. Evite instalar outro Node nas receitas. Registre `nodeUpdates` como `minor` para PRs de minor e patch, `patch` para correções na mesma série ou `manual` para desativar. Projetos sem Node omitem ambos.
+- Em PRs automáticos do Node, confira o diff de `nodeVersion`, a compatibilidade e os testes nativos ou de imagem no GitHub. Mantenha a revisão antes da integração. Mudanças de major exigem decisão explícita. O atualizador não integra, cria tags nem publica.
+- Use `make help` para descobrir os alvos. Documente cada alvo público no formato `alvo - descrição`. Registre a justificativa de cada job local fora deste bloco com `- delivery-exception nome-do-job - motivo técnico`.
+- Desenvolva com `make dev`, rode `make test` e conclua com `make check`. Registre o ambiente e os resultados. Use `make build-local` para pacotes ou imagens sem publicação.
+- PR e push direto na branch padrão validam. Siga git-workflow para integrar mudanças e preparar versões. Informe componente, versão, tag, SHA e saídas antes de publicar.
+- Agrupe mudanças relacionadas em uma entrega. Antes da tag ou de repetir um job de publicação, confira a cota com project-delivery. Pause envios em caso de esgotamento.
+- Somente uma tag autorizada publica. Confira a versão, a ancestralidade na branch padrão, os testes e todas as saídas do mesmo SHA. Preserve tags e assets existentes. Uma RC gera pré-release sem mover latest.
+- Implante no VPS somente sob pedido separado, via make com versão explícita. Registre versão anterior, versão ativa, saúde e caminho de rollback. Preserve dados persistentes.
+<!-- project-delivery:end -->

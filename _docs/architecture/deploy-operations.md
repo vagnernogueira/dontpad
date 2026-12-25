@@ -1,71 +1,57 @@
-# Deploy e Operações
+# Deploy e operações
 
 [Voltar à arquitetura do DontPad](../ARCHITECTURE.md)
 
-## Escopo
+## Uma imagem e um volume externo
 
-Documenta execução local, build, deploy conteinerizado, variáveis de ambiente, publicação em produção e os artefatos estáticos relevantes do frontend, incluindo PWA e tipografia local.
+O [Dockerfile.dontpad](../../Dockerfile.dontpad) usa o contexto raiz e lockfiles separados. Compila o Vue e o TypeScript, instala as dependências de produção em Alpine e preserva a versão de Node de [delivery.json](../../delivery.json). O [supervisor](../../deploy/supervisord.conf) inicia um único Node em `127.0.0.1:1234` interno e o [Nginx](../../frontend/nginx.conf) serve a SPA, a API e o WebSocket. Somente o Nginx recebe portas publicadas. A CLI tem [distribuição independente](../../cli/README.md).
 
-## Donos
+O [Compose](../../docker-compose.yml) exige o volume externo `dontpad_yjs_data` em `/usr/src/app/db`. Ele guarda `yjs-data/`, `document-locks.json` e `document-metadata.json` juntos. Mantenha o mesmo usuário Podman rootless e um único escritor. A imagem exige montagem RW, senha mestra e banco existente com os dois índices válidos. Em uma falha, examine `make logs` e a origem do volume antes de tentar novamente.
 
-- Time de Desenvolvimento DontPad
+## Build e operação local
 
-## Arquivos-fonte principais
+Use GNU Make, Git, Bash, jq e Podman. Para a operação da stack use também podman-compose, Python 3, python-dotenv e PyYAML para o manifesto de reversão. Os alvos de teste e build local usam o Node do contrato, npm e os pacotes web instalados conforme o [README](../../README.md). O frontend usa `npm ci --legacy-peer-deps` no build da imagem e o pacote local de compatibilidade em `frontend/vendor`.
 
-Consulte o [Makefile](../../Makefile), o [Compose](../../docker-compose.yml), o [workflow de imagens](../../.github/workflows/docker-publish.yml) e a [resolução de URLs](../../frontend/src/services/config.ts).
+- `make dev` inicia os dois processos de desenvolvimento. `make dev-backend` e `make dev-frontend` continuam disponíveis.
+- `make check` verifica versões, lint, testes e builds. `make build` acrescenta a imagem e `make test-image`. Use `make build-local` para empacotar separadamente.
+- A imagem local padrão é `localhost/dontpad:<sha-curto>`. Para identificação precisa use um checkout limpo e confirme a revisão OCI e o ID. O formato Docker no Podman preserva o HEALTHCHECK.
+- `make test-image IMAGE=...` cria um volume aleatório, sem rede externa, testa a aplicação antes e depois de um reinício e remove apenas os recursos do ensaio. `backend/scripts/check-leveldb-compat.sh "$ANTIGA" "$NOVA"` alterna as imagens sobre outra base descartável. Rode ambos antes de trocar o runtime. A extensão nativa `classic-level` precisa ser compatível com musl e a arquitetura de destino.
 
-## Execução local
+### Instalação nova
 
-- `make build` executa os testes dos pacotes, recompõe as imagens e produz o bundle do frontend com `manifest.webmanifest`, `sw.js`, ícones PWA e fontes `.woff2` locais;
-- `make dev-backend` para API/WS;
-- `make dev-frontend` para SPA;
-- `make run` / `make stop` para stack conteinerizada.
-
-## Docker Compose
-
-Serviços principais:
-
-- `backend`: expõe `127.0.0.1:1234`, usa volume `yjs_data`, recebe `PORT` e `DOCUMENTS_MASTER_PASSWORD`;
-- `frontend`: expõe `127.0.0.1:8080`, depende do backend, serve o bundle estático com `manifest.webmanifest`, `sw.js`, ícones PWA e tipografia local, e encaminha `/api` e acessos `?raw` para o backend.
-
-## Imagens e configuração da instância
-
-Em uma instalação nova, copie `.env.example` para `.env` na raiz e defina uma senha mestra exclusiva. Use `make run` para iniciar a pilha do Compose e `make stop` para encerrá-la preservando o volume. O Compose aponta por padrão para `latest` no GHCR. Confira a imagem escolhida antes de subir a pilha, inclusive se acabou de executar `make build`.
-
-O workflow publica versões `v*` e atualiza `latest` em versões estáveis. Para inspecionar as imagens, use Podman ou substitua `podman` por `docker`.
+Crie `.env` a partir de `.env.example` apenas se ainda não existir. Restrinja sua leitura e defina `DOCUMENTS_MASTER_PASSWORD` exclusiva. A [operação](../../scripts/stack.py) aceita `DONTPAD_ENV_FILE` ou a senha no ambiente e passa somente a chave necessária em execução. O valor não faz parte do build.
 
 ```bash
-podman pull ghcr.io/vagnernogueira/dontpad-backend:latest
-podman pull ghcr.io/vagnernogueira/dontpad-frontend:latest
+make build
+make init-data    # somente se o volume ainda não existe
+make run-local
+make status
 ```
 
-**Opção A — URLs compiladas.** A imagem pública do frontend incorpora os endereços de produção definidos no build. Para outro domínio, configure `VITE_BACKEND_HTTP_URL` e `VITE_BACKEND_WS_URL` antes de gerar a imagem e selecione a imagem correspondente no Compose. Alterar o ambiente do contêiner em execução não reescreve o bundle. Com ambas vazias no build, o navegador usa a mesma origem e o caminho `/api` para WebSocket.
+Em uma instalação existente, omita `init-data`. Esse alvo exige uma imagem local e falha se o nome de volume já existir. Para testar o Compose em paralelo, defina juntos `DONTPAD_NAME`, `DONTPAD_VOLUME`, `DONTPAD_PORT` e uma credencial de teste. Repita os mesmos parâmetros em todos os comandos.
 
-## Variáveis de ambiente críticas
+### Troca de revisão
 
-- `DOCUMENTS_MASTER_PASSWORD`
-- `VITE_BACKEND_HTTP_URL`
-- `VITE_BACKEND_WS_URL`
+- Registre `make status` e guarde a referência anterior. Para uma imagem local testada, execute `make run-local IMAGE=localhost/dontpad:<sha>`. Este alvo opera sem pull.
+- Para uma versão única já publicada, execute `make run VERSION=X.Y.Z` ou `make run VERSION=sha256:<digest>`. A versão é explícita. As imagens separadas publicadas até v1.1.4 servem apenas para reversão da transição.
+- `make status` confere ID, revisão, portas, montagem, exclusividade, API e SPA. Repetir a ativação com a mesma configuração e imagem preserva o contêiner. `make stop` aguarda o encerramento e remove apenas o contêiner.
+- Em caso de falha, interrompa o tráfego e reative a imagem anterior pelo mesmo alvo com a referência registrada. Preserve o volume atual para manter as gravações mais recentes.
 
-Notas:
+## Proxy e compatibilidade
 
-- `DOCUMENTS_MASTER_PASSWORD` é usada apenas pelo backend; o frontend não embute senha de acesso no build;
-- recomendado usar senhas fortes e não reutilizar entre ambientes.
+Caddy termina TLS e conserva o Host nos dois domínios. O segundo host entrega o backend integral, incluindo 404 fora da API. Troque o nome no segundo servidor do Nginx se precisar dessa separação em outro domínio.
 
-## Build backend
+```caddyfile
+dontpad.vagnernogueira.com, dontpadsrv.vagnernogueira.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
 
-- Docker multi-stage com `node:26.15.1-alpine`;
-- estágio builder compila TypeScript;
-- os dois estágios usam `npm ci` com o lockfile. O runtime instala apenas dependências de produção e executa `npm start`.
+Durante a transição, execute `make run-local IMAGE=... DONTPAD_LEGACY_PORT=1234` e repita esse parâmetro no status. O [arquivo complementar](../../deploy/legacy-port.yml) liga a porta 1234 do host à 8081 do Nginx. Atualize o proxy somente após validar os dois caminhos. Retire essa publicação ativando a mesma imagem sem o parâmetro depois de confirmar a configuração persistente do Caddy e a ausência de clientes locais nessa porta.
 
-Ao mudar a versão do Node ou do Alpine, valide o carregamento do módulo nativo do `classic-level` na arquitetura de destino. O Alpine usa musl. Não copie `node_modules` de um host com glibc. Antes do deploy execute `bash backend/scripts/check-leveldb-compat.sh "$IMAGEM_ANTERIOR" "$IMAGEM_CANDIDATA"` com referências por digest. O teste alterna as duas imagens sobre um volume descartável e verifica compactação, metadados e escritas após rollback.
+O frontend usa [mesma origem](../../frontend/src/services/config.ts) por padrão. HTTP recebe o domínio sem `/api` e WebSocket recebe `/api`. Se necessário, passe `VITE_BACKEND_HTTP_URL` e `VITE_BACKEND_WS_URL` no ambiente do build. O Dockerfile também aceita os argumentos `VITE_API_URL` e `VITE_WS_URL` do workflow compartilhado. A configuração do contêiner em execução não altera o JavaScript já compilado.
 
-## Build frontend
-
-- Docker multi-stage com `node:26.15.1-alpine` no builder e `nginx:alpine` no runtime;
-- estágio builder recebe `VITE_BACKEND_HTTP_URL` e `VITE_BACKEND_WS_URL` como `build args` e executa `npm ci --legacy-peer-deps`;
-- `npm run build` gera o bundle Vite com `manifest.webmanifest`, `sw.js`, `robots.txt`, ícones públicos e assets tipográficos `.woff2` locais;
-- estágio runtime copia `dist/` para o Nginx e aplica configuração de SPA com `try_files ... /index.html`, proxy de `/api` para o backend e bypass de `?raw` para o serviço Node.
+O servidor encaminha `/api`, upgrades WebSocket inclusive em caminhos diretos usados pela CLI e URLs com `?raw`. Teste dois editores, leitura e escrita pela CLI, Explorer, templates, `?view`, `?pdf`, `?raw`, reconexão e autenticação. Uma senha inválida deve produzir HTTP 403 e fechamento WS 4403. Proteja parâmetros de consulta também nos logs do proxy externo.
 
 ### Cache do service worker
 
@@ -79,53 +65,28 @@ Após `npm run build`, execute `bash scripts/check-sw-cache.sh` em `frontend/` c
 
 Em uma publicação atrás de CDN, compare o SHA-256 de `sw.js` na imagem, na origem e na borda. Confira também `Cache-Control`, `Age` e o estado do cache. Se uma regra da CDN continuar armazenando o script, configure o bypass apenas para o host do frontend e o caminho exato `/sw.js`. Uma resposta antiga já armazenada pode exigir invalidação pontual. Valide a atualização em um perfil com o worker anterior, fechando as abas controladas após a instalação, e em um perfil limpo.
 
-## Proxy reverso
+## Backup, recuperação e primeira migração
 
-Recomendado publicar frontend e backend via proxy para TLS e roteamento simples.
+1. Registre IDs, digests, configuração protegida, contagem de documentos, conteúdo, metadados e bloqueios sem registrar valores sensíveis. Suspenda o tráfego e aguarde a sincronização. Pare a versão ativa pelo Makefile apropriado e confirme que `podman ps --filter volume=dontpad_yjs_data` não mostra nenhum escritor.
+2. Exporte o volume inteiro, confira o checksum e guarde o arquivo em local protegido. O ZIP do Explorer exporta Markdown. A recuperação exige também o estado Yjs e os dois índices JSON.
+3. Restaure em um **volume novo**. Valide o conteúdo e o estado Yjs com as duas imagens em sequência. Use um ambiente sem acesso público. Preserve o volume original.
 
-Exemplo (Caddy):
-
-```caddyfile
-dontpad.seusite.com {
-  reverse_proxy localhost:8080
-}
-
-dontpadsrv.seusite.com {
-  reverse_proxy localhost:1234
-}
+```bash
+set -eu
+umask 077
+mkdir -p "$HOME/tmp"
+dir=$(mktemp -d "$HOME/tmp/dontpad-backup-XXXXXXXX")
+test -z "$(podman ps -q --filter volume=dontpad_yjs_data)"
+podman volume export -o "$dir/db.tar" dontpad_yjs_data
+(cd "$dir" && sha256sum db.tar > db.sha256 && sha256sum -c db.sha256)
+restore=$(podman volume create)
+podman volume import "$restore" "$dir/db.tar"
 ```
 
-## Checklist operacional
+Na primeira migração, mantenha o manifesto antigo por digest e seu arquivo de ambiente protegido. Suba a imagem única no volume original, inicialmente com a porta complementar. Compare o inventário e teste as duas rotas antes de liberar. Para voltar à stack dupla, restaure a rota antiga do Caddy e execute `make rollback-legacy LEGACY_COMPOSE=/caminho/absoluto/stable.yml`. Confira imagem, montagem, API, SPA, escrita e bloqueios. Em suspeita de corrupção isole o original, reconcilie alterações posteriores ao backup e só então aponte para a restauração validada. Evite remoção de volumes, limpeza por etiqueta e trocas de proprietário.
 
-- validar URLs HTTP/WS de produção;
-- validar resposta de `manifest.webmanifest` e `sw.js` no frontend publicado;
-- validar que o HTML servido pelo frontend não referencia `fonts.googleapis.com` nem `fonts.gstatic.com`;
-- validar que o CSS publicado referencia `.woff2` locais emitidos em `dist/assets`;
-- validar handshake WS em documento lockado;
-- validar persistência em volume `yjs_data`;
-- validar acesso ao Explorer com senha mestre;
-- validar export Markdown/PDF em ambiente final.
+## Publicação web
 
-## Quando atualizar
+[Delivery](../../.github/workflows/delivery.yml) valida PR, main e execuções manuais. O [workflow de PR](../../.github/workflows/pr.yml) complementa a cobertura com Node 24 e a CLI. O [contrato web](../../delivery.json) usa `Dockerfile.dontpad` e uma saída em `ghcr.io/vagnernogueira/dontpad`.
 
-Atualizar este módulo ao alterar:
-
-- topologia de deploy/compose;
-- contratos de variáveis de ambiente;
-- passos de run/build;
-- artefatos estáticos servidos pelo frontend (manifest, service worker, ícones PWA, fontes locais);
-- estratégia de proxy/domínios.
-
-### Validação de PR e release candidata
-
-O workflow `pr.yml` executa instalação limpa, lint, testes e build em Linux com Node 26.15.1 e Node 24 nos três pacotes. O job do CLI compila e executa com Bun os bundles local (`dist/index.cjs`) e de release (`dist/index.js`).
-
-Os workflows de publicação usam Node 26.15.1. Ao atualizar a imagem base, confira a versão também em `pr.yml`, `docker-publish.yml` e `cli-release.yml`. Os testes de frontend desativam o WebStorage do Node apenas nos processos do Vitest com `--no-experimental-webstorage`. Assim o jsdom fornece o armazenamento de cada janela, sem depender de um arquivo compartilhado no host.
-
-A partir do commit integrado e validado em `main`, uma tag anotada como `v1.1.3-rc.1` dispara `docker-publish.yml`. Verifique os dois digests no GHCR e confirme que `latest` permaneceu inalterada. O script `scripts/bump-version.sh` só aceita versões estáveis e já faz push. O fluxo `cli-v*` publica somente `dontpad-linux-x64`, `dontpad-darwin-arm64` e `dontpad-win-x64.exe`, cada um com seu `.sha256`. A skill `dontpad-cli` pertence exclusivamente ao catálogo `vagnernogueira/agent-skills` (`skills/dontpad-cli`) e é gerenciada por `skillctl`. Consulte [o guia do CLI](../../cli/README.md#publicação-do-executável) para preparação e publicação da versão.
-
-Antes de promover, teste as imagens por digest em rede isolada com volume descartável e URLs de teste. O frontend publicado incorpora os endereços de produção. Intercepte HTTP e WebSocket no ambiente de teste ou faça um build local com URLs vazias e proxy de mesma origem. Valide edição entre dois navegadores, Explorer, download via `?pdf`, lock com recusa HTTP 403 e WS 4403 e recuperação do conteúdo e do lock após reinício.
-
-Para backup consistente, bloqueie tráfego, pare frontend e backend e confirme que nenhum processo escreve no volume. Registre os digests em execução e exporte o volume inteiro com `podman volume export` em diretório protegido. Confira checksum e restaure em um volume novo com `podman volume import`. Verifique juntos `yjs-data/`, `document-locks.json` e `document-metadata.json`. Preserve separadamente a configuração protegida do deploy.
-
-Para rollback, mantenha o tráfego suspenso, preserve o volume atual e recrie os dois serviços com os digests anteriores. Se precisar restaurar dados, use o volume novo verificado e reconcilie escritas posteriores ao backup antes de reabrir o tráfego. Confira saúde, edição, persistência e locks.
+Prepare o PR com `bash scripts/bump-version.sh app X.Y.Z --prepare` ou a variante `X.Y.Z-rc.N`. A versão do backend e frontend, seus lockfiles e `versions/dontpad.txt` devem coincidir. Após integração e validação, somente para uma publicação autorizada, use `--publish` na mesma versão e na revisão da main. O push da tag `v*` aciona os testes por digest. Uma RC preserva os aliases estáveis. Confira o manifesto da release. O fluxo `cli-v*` publica apenas os binários e checksums da CLI.

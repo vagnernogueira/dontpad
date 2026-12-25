@@ -47,7 +47,7 @@ dontpad get equipe/pauta-demo
 
 ## Guia de Onboarding para desenvolvedores
 
-Use Node.js 26.15.1 ou 24, npm e GNU Make. Para gerar imagens, instale também o Podman. Os três pacotes têm dependências independentes.
+Use Node.js 26.15.1 ou 24, npm e GNU Make. Para gerar a imagem única, instale também Podman e jq. Os três pacotes têm dependências independentes.
 
 ```bash
 git clone https://github.com/vagnernogueira/dontpad.git
@@ -73,7 +73,7 @@ npm --prefix backend run build
 npm --prefix frontend run build
 ```
 
-`make install` executa `npm install` nos dois pacotes web. `make build` testa e cria imagens locais. Para configurar o `.env` do Compose e escolher as imagens, veja [Deploy e operações](./_docs/architecture/deploy-operations.md). A CLI tem [build e testes próprios](./cli/README.md#build-e-execução-a-partir-do-código-fonte).
+`make install` executa `npm install` nos dois pacotes web. `make build` valida a aplicação, monta a imagem local de Nginx e Node e testa sua persistência em um volume descartável. Para configurar a senha mestra, usar o volume externo ou restaurar uma instalação, veja [Deploy e operações](./_docs/architecture/deploy-operations.md). A CLI tem [build e testes próprios](./cli/README.md#build-e-execução-a-partir-do-código-fonte).
 
 ## Documentação Adicional
 

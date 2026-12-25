@@ -32,9 +32,9 @@ Consolida decisões e práticas de segurança aplicáveis ao editor colaborativo
 
 ## Senha mestre
 
-- controlada por `DOCUMENTS_MASTER_PASSWORD`;
-- protege operações administrativas (`/api/documents*`);
-- pode atuar como bypass administrativo em fluxos de lock.
+- A imagem de produção exige `DOCUMENTS_MASTER_PASSWORD` em execução. Em desenvolvimento sem esse valor, as rotas administrativas ficam abertas.
+- Nginx desativa o log de acesso para evitar gravar senhas enviadas na query. Aplique a mesma cautela no proxy externo.
+- A senha mestra protege as operações administrativas em `/api/documents*` e permite acesso administrativo em fluxos de bloqueio.
 
 ## WebSocket protegido
 

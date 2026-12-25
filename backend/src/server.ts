@@ -1,7 +1,7 @@
 import express from 'express';
 import http from 'http';
 import { WebSocketServer } from 'ws';
-import setupWSConnection from './sync';
+import setupWSConnection, { closeStorage, initializeStorage, storageHealthy } from './sync';
 import { listDocumentNames, listDocumentSummaries, listTemplateNames, getDocumentContent, renameDocument, deleteDocument } from './sync';
 import { isDocumentLocked, setDocumentPassword, verifyDocumentAccess, verifyDocumentsMasterPassword } from './sync';
 import { removeDocumentPassword } from './sync';
@@ -15,6 +15,18 @@ app.set('query parser', 'extended');
 app.use(cors());
 app.use(express.json());
 const server = http.createServer(app);
+
+// An HTTP client can disconnect mid-rename. The mutation still owns the database
+// until all of its writes (including the follow-up deletes) have settled.
+const pendingMutations = new Set<Promise<unknown>>();
+const trackMutation = async <T>(operation: Promise<T>) => {
+    pendingMutations.add(operation);
+    try {
+        return await operation;
+    } finally {
+        pendingMutations.delete(operation);
+    }
+};
 
 const trimTrailingSlashes = (value: string) => value.replace(/\/+$/g, '');
 
@@ -44,8 +56,11 @@ const renderRawErrorPage = () => renderRawDocumentHtml(
         '<p>Nao foi possivel carregar o documento.</p>'
 );
 
-// Simple health check or API route
 app.get('/api/health', (req, res) => {
+    if (!storageHealthy()) {
+        res.status(503).json({ status: 'error' });
+        return;
+    }
     res.json({ status: 'ok' });
 });
 
@@ -140,7 +155,7 @@ app.post('/api/documents/rename', async (req, res) => {
 
         const from = typeof req.body?.from === 'string' ? req.body.from : '';
         const to = typeof req.body?.to === 'string' ? req.body.to : '';
-        const result = await renameDocument(from, to);
+        const result = await trackMutation(renameDocument(from, to));
 
         if (!result.ok) {
             const status = result.error === 'source_document_not_found' ? 404 : 400;
@@ -164,7 +179,7 @@ app.delete('/api/documents', async (req, res) => {
         }
 
         const documentId = typeof req.body?.documentId === 'string' ? req.body.documentId : '';
-        const result = await deleteDocument(documentId);
+        const result = await trackMutation(deleteDocument(documentId));
         if (!result.ok) {
             const status = result.error === 'document_not_found' ? 404 : 400;
             res.status(status).json({ error: result.error });
@@ -304,16 +319,54 @@ app.get('/{*documentId}', async (req, res, next) => {
 
 // Setup WebSocket Server
 const wss = new WebSocketServer({ server });
+const openingSockets = new Set<Promise<void>>();
 
 wss.on('connection', (conn, req) => {
-    void setupWSConnection(conn, req);
+    conn.on('error', () => conn.terminate());
+    const setup = setupWSConnection(conn, req)
+        .catch(() => conn.terminate())
+        .finally(() => openingSockets.delete(setup));
+    openingSockets.add(setup);
 });
 
-const PORT = process.env.PORT || 1234;
+const shutdown = async () => {
+    const httpClosed = new Promise<void>(resolve => server.close(() => resolve()));
+    const socketsClosed = new Promise<void>(resolve => wss.close(() => resolve()));
+
+    // Finish binding cold rooms and replaying their queues before closing clients.
+    await Promise.all(openingSockets);
+    for (const socket of wss.clients) socket.close(1001, 'server shutdown');
+    const timeout = setTimeout(() => {
+        for (const socket of wss.clients) socket.terminate();
+        server.closeAllConnections();
+    }, 2000);
+
+    await Promise.all([httpClosed, socketsClosed]);
+    clearTimeout(timeout);
+    await Promise.allSettled(pendingMutations);
+    await closeStorage();
+};
 
 if (process.env.NODE_ENV !== 'test') {
-    server.listen(PORT, () => {
-        console.log(`Server listening on port ${PORT}`);
+    void initializeStorage().then(() => {
+        const port = Number(process.env.PORT || 1234);
+        server.listen({ port, host: process.env.HOST || undefined }, () => {
+            let stopping = false;
+            const stop = () => {
+                if (stopping) return;
+                stopping = true;
+                void shutdown().catch(error => {
+                    console.error('Failed to shut down cleanly', error);
+                    process.exitCode = 1;
+                });
+            };
+            process.on('SIGTERM', stop);
+            process.on('SIGINT', stop);
+            console.log(`Server listening on port ${port}`);
+        });
+    }).catch(error => {
+        console.error('Failed to initialize storage', error);
+        process.exitCode = 1;
     });
 }
 
