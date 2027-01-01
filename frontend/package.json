@@ -53,16 +53,16 @@
         "y-leveldb": "file:vendor/y-leveldb-empty",
         "rollup": "4.60.1",
         "workbox-build@7.4.1": {
-            "glob": "15.0.9"
+            "glob": "15.0.14"
         },
         "js-beautify@1.15.4": {
-            "glob": "15.0.9"
+            "glob": "15.0.14"
         },
         "editorconfig@1.0.7": {
-            "minimatch": "11.0.19"
+            "minimatch": "11.0.31"
         },
         "@vue/language-core@2.2.12": {
-            "minimatch": "11.0.19"
+            "minimatch": "11.0.31"
         },
         "brace-expansion@^1.1.7": "1.1.22",
         "brace-expansion@^5.0.2": "5.1.6",
